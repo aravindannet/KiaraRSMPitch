@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Wild Diary</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>My Wild Diary</h1>
+  <nav>
+    <button id="navContents">Contents</button>
+    <button id="navWindows">Windows</button>
+    <form id="goForm">
+      <input id="goInput" type="number" min="1" placeholder="Page #" aria-label="Page number">
+      <button type="submit">Go</button>
+    </form>
+    <select id="theme" aria-label="Theme">
+      <option value="rainbow">Rainbow</option>
+      <option value="space">Space</option>
+      <option value="jungle">Jungle</option>
+      <option value="spooky">Spooky</option>
+    </select>
+  </nav>
+</header>
+
+<main>
+  <!-- Contents -->
+  <section id="viewContents" class="view">
+    <h2>Contents</h2>
+    <p class="hint">Pick a topic and i will give you something to write.</p>
+    <div id="topics" class="topics"></div>
+    <button id="newBlank" class="big">Write anything</button>
+  </section>
+
+  <!-- A page -->
+  <section id="viewPage" class="view hidden">
+    <div class="pageBar">
+      <button id="prev">&larr; Back</button>
+      <strong id="pageLabel">Page 1</strong>
+      <button id="next">Next &rarr;</button>
+    </div>
+    <p id="prompt" class="prompt"></p>
+    <div id="paperWrap">
+      <div id="paper" class="paper">
+        <span id="heart" class="heart hidden">&#10084;</span>
+        <textarea id="text" placeholder="Write here..."></textarea>
+      </div>
+    </div>
+    <p id="message" class="message"></p>
+    <div class="actions">
+      <button id="save" class="big">Save page</button>
+      <button id="smooth" class="hidden">Smooth the paper out</button>
+      <label class="check"><input type="checkbox" id="forReader"> Someone should read this</label>
+      <button id="delete" class="danger">Delete page</button>
+    </div>
+  </section>
+
+  <!-- Windows -->
+  <section id="viewWindows" class="view hidden">
+    <h2>Windows</h2>
+    <p class="hint">Pages you want someone to read. Open a window to see the page.</p>
+    <div id="shelf" class="shelf"></div>
+    <div id="windowReader" class="windowReader hidden">
+      <button id="closeWindow">Close window</button>
+      <h3 id="windowTitle"></h3>
+      <p id="windowText"></p>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
