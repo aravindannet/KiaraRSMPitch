@@ -241,8 +241,10 @@ function makeAshSVG(seed) {
 // The page burns from the bottom up, with flames along the edge.
 function burnPaper(paper, done) {
   const wrap = paper.parentElement;
-  const flame = el("div", "flame");
-  wrap.append(flame);
+  const flame = el("div", "flame");          // the front that climbs up the page
+  const base = el("div", "flame base");      // the fire that stays at the bottom
+  const glow = el("div", "glow");            // warm glow over the part that already burned
+  wrap.append(glow, base, flame);
   const sparks = [];
   for (let i = 0; i < 14; i++) {
     const sp = el("span", "spark");
@@ -258,10 +260,16 @@ function burnPaper(paper, done) {
     const b = k * 115;
     paper.style.setProperty("--burn", b + "%");
     flame.style.bottom = Math.min(b, 100) + "%";
-    flame.style.opacity = k > 0.9 ? String(1 - (k - 0.9) / 0.1) : "1";
+    const fade = k > 0.9 ? String(1 - (k - 0.9) / 0.1) : "1";
+    flame.style.opacity = fade;
+    glow.style.height = Math.min(b, 100) + "%";
+    glow.style.opacity = fade;
+    base.style.opacity = k > 0.94 ? String(1 - (k - 0.94) / 0.06) : "1";
     if (k < 1) requestAnimationFrame(tick);
     else {
       flame.remove();
+      base.remove();
+      glow.remove();
       sparks.forEach(sp => sp.remove());
       paper.style.removeProperty("--burn");
       done();

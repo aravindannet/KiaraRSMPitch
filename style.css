@@ -144,6 +144,17 @@ main { padding: 6px 12px 30px; }
   animation: flicker .18s infinite alternate;
   transform-origin: 50% 100%;
 }
+.flame.base {
+  bottom: 0 !important; height: 120px; margin-bottom: -14px; z-index: 5;
+  background:
+    radial-gradient(ellipse 20px 80px at 50% 100%, #fff6b0 0%, #ffc20a 30%, #ff6a00 60%, rgba(255,60,0,0) 72%) 0 100% / 34px 100% repeat-x,
+    radial-gradient(ellipse 15px 58px at 50% 100%, #fff 0%, #ffd23a 35%, #ff4d00 65%, rgba(255,60,0,0) 74%) 14px 100% / 25px 100% repeat-x;
+  animation-duration: .22s;
+}
+.glow {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 0; pointer-events: none; z-index: 3;
+  background: linear-gradient(to top, rgba(255,110,0,.5), rgba(255,140,0,.18) 60%, rgba(255,140,0,0));
+}
 @keyframes flicker {
   from { transform: scaleY(.85) skewX(-3deg); background-position: 0 100%, 11px 100%; }
   to   { transform: scaleY(1.15) skewX(3deg);  background-position: 5px 100%, 3px 100%; }
@@ -159,7 +170,7 @@ main { padding: 6px 12px 30px; }
   100% { transform: translate(14px, -150px) scale(.2); opacity: 0; }
 }
 /* done: a pile of ash */
-.paper.burnt { width: 230px; height: 140px; background: none; animation: settle .5s ease-out; }
+.paper.burnt { width: 230px; height: 140px; background: none; align-self: flex-end; animation: settle .5s ease-out; }
 @keyframes settle { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
 .paper.burnt textarea, .paper.burnt .ro { display: none; }
 .ash, .ash svg { width: 100%; height: 100%; display: block; overflow: visible; }
