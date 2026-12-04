@@ -137,6 +137,7 @@ function buildWindows(ro) {
 function buildPage(idx, ro) {
   const p = state.pages[idx - 2];
   const w = el("div", "inner");
+  w.dataset.seed = String(idx);
   w.append(el("div", "pnum", "Page " + (idx - 1)));
   w.append(el("div", "prompt", p.prompt ? p.topic + ": " + p.prompt : "Write anything you want."));
 
@@ -207,12 +208,63 @@ function buildPage(idx, ro) {
   return w;
 }
 
+// A scrunched up ball of paper, drawn as an SVG. The same seed always gives the same shape.
+let svgCount = 0;
+function makeCrumpleSVG(seed) {
+  const id = ++svgCount;
+  let s = (seed * 7919 + 12345) % 233280;
+  const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+
+  // jagged outline
+  const N = 14, pts = [];
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2 + (rnd() - 0.5) * 0.25;
+    const r = 60 + rnd() * 36;
+    pts.push((100 + Math.cos(a) * r).toFixed(1) + "," + (100 + Math.sin(a) * r).toFixed(1));
+  }
+  const poly = pts.join(" ");
+
+  // sharp folds: a dark line with a light line right beside it
+  let creases = "";
+  for (let i = 0; i < 11; i++) {
+    const a1 = rnd() * Math.PI * 2, r1 = rnd() * 30;
+    const a2 = a1 + (rnd() - 0.5) * 2, r2 = 50 + rnd() * 45;
+    const x1 = 100 + Math.cos(a1) * r1, y1 = 100 + Math.sin(a1) * r1;
+    const x2 = 100 + Math.cos(a2) * r2, y2 = 100 + Math.sin(a2) * r2;
+    creases += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="rgba(50,40,30,.45)" stroke-width="1.4"/>' +
+      '<line x1="' + (x1 + 1.6).toFixed(1) + '" y1="' + (y1 + 1.6).toFixed(1) + '" x2="' + (x2 + 1.6).toFixed(1) + '" y2="' + (y2 + 1.6).toFixed(1) + '" stroke="rgba(255,255,255,.75)" stroke-width="1.1"/>';
+  }
+
+  const wrap = document.createElement("div");
+  wrap.className = "ball";
+  wrap.innerHTML =
+    '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-label="A crumpled up piece of paper">' +
+    '<defs>' +
+    '<filter id="wr' + id + '" x="-10%" y="-10%" width="120%" height="120%">' +
+    '<feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="3" seed="' + (seed % 90 + 1) + '" result="n"/>' +
+    '<feDiffuseLighting in="n" lighting-color="#fffbe8" surfaceScale="7" result="l"><feDistantLight azimuth="45" elevation="50"/></feDiffuseLighting>' +
+    '<feComposite in="l" in2="SourceGraphic" operator="in"/>' +
+    '</filter>' +
+    '<filter id="sh' + id + '" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="3" dy="7" stdDeviation="5" flood-color="#000" flood-opacity=".4"/></filter>' +
+    '<clipPath id="cp' + id + '"><polygon points="' + poly + '"/></clipPath>' +
+    '</defs>' +
+    '<g filter="url(#sh' + id + ')">' +
+    '<polygon points="' + poly + '" fill="#fff" filter="url(#wr' + id + ')"/>' +
+    '<g clip-path="url(#cp' + id + ')">' + creases + '</g>' +
+    '<polygon points="' + poly + '" fill="none" stroke="rgba(60,50,40,.35)" stroke-width="1.2" stroke-linejoin="round"/>' +
+    '</g></svg>';
+  return wrap;
+}
+
 function applyMood(w, mood, animate) {
   const paper = w.querySelector(".paper");
   const heart = w.querySelector(".heart");
   const smooth = w.querySelector(".smooth");
   const msg = w.querySelector(".pmsg");
+  const seed = parseInt(w.dataset.seed, 10) || 1;
   paper.classList.remove("crumpling", "crumpled");
+  const oldBall = paper.querySelector(".ball");
+  if (oldBall) oldBall.remove();
   heart.classList.add("hidden");
   if (smooth) smooth.classList.add("hidden");
   if (mood === "love") {
@@ -223,6 +275,7 @@ function applyMood(w, mood, animate) {
     const finish = () => {
       paper.classList.remove("crumpling");
       paper.classList.add("crumpled");
+      paper.append(makeCrumpleSVG(seed));
       if (smooth) smooth.classList.remove("hidden");
     };
     if (animate) {

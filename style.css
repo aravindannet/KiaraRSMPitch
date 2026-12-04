@@ -123,19 +123,40 @@ main { padding: 6px 12px 30px; }
 .heart.still { animation: none; }
 @keyframes pop { 0% { transform: scale(0) rotate(-30deg); } 70% { transform: scale(1.4) rotate(10deg); } 100% { transform: scale(1) rotate(0); } }
 
-.paper.crumpling { animation: crumple .9s ease-in forwards; }
+/* the squeeze: the page edges fold in to a jagged shape while it shrinks in jerks */
+.paper.crumpling { animation: crumple .9s forwards; background-color: #fffdf2; }
 @keyframes crumple {
-  0% { transform: scale(1) rotate(0); border-radius: 4px; }
-  40% { transform: scale(.6, .8) rotate(-8deg); border-radius: 30px; }
-  70% { transform: scale(.35, .4) rotate(12deg); border-radius: 50%; }
-  100% { transform: scale(.25) rotate(-20deg); border-radius: 50%; }
+  0% { transform: scale(1) rotate(0);
+       clip-path: polygon(0 0, 33% 0, 66% 0, 100% 0, 100% 33%, 100% 66%, 100% 100%, 66% 100%, 33% 100%, 0 100%, 0 66%, 0 33%);
+       animation-timing-function: ease-out; }
+  20% { transform: scale(.88, .95) rotate(-3deg);
+        clip-path: polygon(3% 2%, 30% 6%, 64% 0, 97% 4%, 94% 33%, 100% 64%, 95% 97%, 64% 93%, 30% 100%, 4% 96%, 8% 64%, 0 35%);
+        animation-timing-function: ease-out; }
+  40% { transform: scale(.68, .74) rotate(6deg);
+        clip-path: polygon(10% 8%, 36% 16%, 62% 5%, 90% 12%, 82% 38%, 95% 62%, 86% 90%, 62% 80%, 36% 92%, 12% 86%, 20% 62%, 6% 38%);
+        animation-timing-function: ease-out; }
+  60% { transform: scale(.52, .48) rotate(-9deg);
+        clip-path: polygon(18% 14%, 38% 24%, 60% 12%, 84% 20%, 74% 42%, 88% 60%, 78% 84%, 60% 72%, 38% 86%, 20% 80%, 28% 60%, 14% 40%);
+        animation-timing-function: ease-out; }
+  80% { transform: scale(.4, .42) rotate(10deg);
+        clip-path: polygon(22% 18%, 40% 28%, 58% 16%, 80% 24%, 70% 44%, 82% 58%, 74% 80%, 58% 70%, 40% 82%, 24% 76%, 30% 58%, 18% 42%);
+        animation-timing-function: ease-out; }
+  100% { transform: scale(.3) rotate(-6deg);
+         clip-path: polygon(25% 22%, 41% 30%, 57% 20%, 76% 27%, 68% 45%, 78% 57%, 71% 77%, 57% 68%, 41% 78%, 27% 73%, 33% 57%, 22% 43%); }
 }
+/* done: a bumpy ball of paper sits on the page */
 .paper.crumpled {
-  width: 120px; height: 120px; border-radius: 48% 52% 45% 55%; transform: rotate(-14deg);
-  background: radial-gradient(circle at 30% 30%, #fff, #cfcfcf 60%, #8c8c8c);
-  box-shadow: inset -8px -8px 14px rgba(0,0,0,.25), 0 6px 14px rgba(0,0,0,.35);
+  width: 190px; height: 190px; background: none; transform: rotate(-8deg);
+  animation: land .45s ease-out;
 }
-.paper.crumpled textarea, .paper.crumpled .ro { visibility: hidden; }
+@keyframes land {
+  0% { transform: scale(.6) rotate(-22deg); }
+  60% { transform: scale(1.1) rotate(-3deg); }
+  100% { transform: scale(1) rotate(-8deg); }
+}
+.paper.crumpled textarea, .paper.crumpled .ro { display: none; }
+.paper .ball { width: 100%; height: 100%; }
+.paper .ball svg { width: 100%; height: 100%; display: block; overflow: visible; }
 
 .pmsg { min-height: 1.3em; font-weight: bold; text-align: center; font-size: .9rem; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: center; }
