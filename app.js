@@ -185,7 +185,7 @@ function buildPage(idx, ro) {
       p.checked = p.text;
       persist();
       applyMood(w, "", false);
-      msg.textContent = "Smoothed out. Fresh paper!";
+      msg.textContent = "A fresh page, good as new!";
     };
     cb.onchange = () => { p.forReader = cb.checked; persist(); };
     let armed = false;
@@ -208,52 +208,66 @@ function buildPage(idx, ro) {
   return w;
 }
 
-// A scrunched up ball of paper, drawn as an SVG. The same seed always gives the same shape.
-let svgCount = 0;
-function makeCrumpleSVG(seed) {
-  const id = ++svgCount;
+// A pile of ash with a few glowing embers. The same seed always gives the same pile.
+function makeAshSVG(seed) {
   let s = (seed * 7919 + 12345) % 233280;
   const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
-
-  // jagged outline
-  const N = 14, pts = [];
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2 + (rnd() - 0.5) * 0.25;
-    const r = 60 + rnd() * 36;
-    pts.push((100 + Math.cos(a) * r).toFixed(1) + "," + (100 + Math.sin(a) * r).toFixed(1));
+  let flakes = "";
+  for (let i = 0; i < 16; i++) {
+    const x = 30 + rnd() * 140, y = 70 + rnd() * 34, w = 6 + rnd() * 16, h = 3 + rnd() * 7;
+    const g = 40 + Math.floor(rnd() * 60);
+    flakes += '<polygon points="' + [
+      [x, y], [x + w * 0.6, y - h], [x + w, y + h * 0.3], [x + w * 0.4, y + h]
+    ].map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ") + '" fill="rgb(' + g + "," + g + "," + (g + 4) + ')"/>';
   }
-  const poly = pts.join(" ");
-
-  // sharp folds: a dark line with a light line right beside it
-  let creases = "";
-  for (let i = 0; i < 11; i++) {
-    const a1 = rnd() * Math.PI * 2, r1 = rnd() * 30;
-    const a2 = a1 + (rnd() - 0.5) * 2, r2 = 50 + rnd() * 45;
-    const x1 = 100 + Math.cos(a1) * r1, y1 = 100 + Math.sin(a1) * r1;
-    const x2 = 100 + Math.cos(a2) * r2, y2 = 100 + Math.sin(a2) * r2;
-    creases += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="rgba(50,40,30,.45)" stroke-width="1.4"/>' +
-      '<line x1="' + (x1 + 1.6).toFixed(1) + '" y1="' + (y1 + 1.6).toFixed(1) + '" x2="' + (x2 + 1.6).toFixed(1) + '" y2="' + (y2 + 1.6).toFixed(1) + '" stroke="rgba(255,255,255,.75)" stroke-width="1.1"/>';
+  let embers = "";
+  for (let i = 0; i < 6; i++) {
+    const x = 45 + rnd() * 110, y = 78 + rnd() * 22;
+    embers += '<circle class="ember" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (1.2 + rnd() * 1.6).toFixed(1) + '" style="animation-delay:-' + (rnd() * 2).toFixed(2) + 's"/>';
   }
-
   const wrap = document.createElement("div");
-  wrap.className = "ball";
+  wrap.className = "ash";
   wrap.innerHTML =
-    '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-label="A crumpled up piece of paper">' +
-    '<defs>' +
-    '<filter id="wr' + id + '" x="-10%" y="-10%" width="120%" height="120%">' +
-    '<feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="3" seed="' + (seed % 90 + 1) + '" result="n"/>' +
-    '<feDiffuseLighting in="n" lighting-color="#fffbe8" surfaceScale="7" result="l"><feDistantLight azimuth="45" elevation="50"/></feDiffuseLighting>' +
-    '<feComposite in="l" in2="SourceGraphic" operator="in"/>' +
-    '</filter>' +
-    '<filter id="sh' + id + '" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="3" dy="7" stdDeviation="5" flood-color="#000" flood-opacity=".4"/></filter>' +
-    '<clipPath id="cp' + id + '"><polygon points="' + poly + '"/></clipPath>' +
-    '</defs>' +
-    '<g filter="url(#sh' + id + ')">' +
-    '<polygon points="' + poly + '" fill="#fff" filter="url(#wr' + id + ')"/>' +
-    '<g clip-path="url(#cp' + id + ')">' + creases + '</g>' +
-    '<polygon points="' + poly + '" fill="none" stroke="rgba(60,50,40,.35)" stroke-width="1.2" stroke-linejoin="round"/>' +
-    '</g></svg>';
+    '<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg" aria-label="A pile of ash">' +
+    '<ellipse cx="100" cy="100" rx="78" ry="12" fill="rgba(0,0,0,.28)"/>' +
+    '<path d="M24 100 Q40 66 70 72 Q92 52 120 70 Q150 62 176 100 Z" fill="#3b3836"/>' +
+    '<path d="M44 100 Q60 78 84 80 Q104 66 126 80 Q148 76 160 100 Z" fill="#524e4b"/>' +
+    flakes + embers +
+    '<g class="smoke"><circle cx="90" cy="60" r="7"/><circle cx="108" cy="52" r="9"/><circle cx="98" cy="40" r="6"/></g>' +
+    '</svg>';
   return wrap;
+}
+
+// The page burns from the bottom up, with flames along the edge.
+function burnPaper(paper, done) {
+  const wrap = paper.parentElement;
+  const flame = el("div", "flame");
+  wrap.append(flame);
+  const sparks = [];
+  for (let i = 0; i < 14; i++) {
+    const sp = el("span", "spark");
+    sp.style.left = (6 + Math.random() * 88) + "%";
+    sp.style.animationDelay = (Math.random() * 1.8).toFixed(2) + "s";
+    sp.style.animationDuration = (0.9 + Math.random() * 0.9).toFixed(2) + "s";
+    wrap.append(sp);
+    sparks.push(sp);
+  }
+  const t0 = performance.now(), D = 2400;
+  function tick(t) {
+    const k = Math.min(1, (t - t0) / D);
+    const b = k * 115;
+    paper.style.setProperty("--burn", b + "%");
+    flame.style.bottom = Math.min(b, 100) + "%";
+    flame.style.opacity = k > 0.9 ? String(1 - (k - 0.9) / 0.1) : "1";
+    if (k < 1) requestAnimationFrame(tick);
+    else {
+      flame.remove();
+      sparks.forEach(sp => sp.remove());
+      paper.style.removeProperty("--burn");
+      done();
+    }
+  }
+  requestAnimationFrame(tick);
 }
 
 function applyMood(w, mood, animate) {
@@ -262,9 +276,10 @@ function applyMood(w, mood, animate) {
   const smooth = w.querySelector(".smooth");
   const msg = w.querySelector(".pmsg");
   const seed = parseInt(w.dataset.seed, 10) || 1;
-  paper.classList.remove("crumpling", "crumpled");
-  const oldBall = paper.querySelector(".ball");
-  if (oldBall) oldBall.remove();
+  if (paper.classList.contains("burning")) return;   // already on fire
+  paper.classList.remove("burnt");
+  const oldAsh = paper.querySelector(".ash");
+  if (oldAsh) oldAsh.remove();
   heart.classList.add("hidden");
   if (smooth) smooth.classList.add("hidden");
   if (mood === "love") {
@@ -273,18 +288,18 @@ function applyMood(w, mood, animate) {
     if (animate) msg.textContent = "You love this one! A heart for your page.";
   } else if (mood === "harsh") {
     const finish = () => {
-      paper.classList.remove("crumpling");
-      paper.classList.add("crumpled");
-      paper.append(makeCrumpleSVG(seed));
+      paper.classList.remove("burning");
+      paper.classList.add("burnt");
+      paper.append(makeAshSVG(seed));
       if (smooth) smooth.classList.remove("hidden");
     };
     if (animate) {
-      paper.classList.add("crumpling");
-      msg.textContent = "Ouch. That one got crumpled up.";
-      setTimeout(finish, 900);
+      paper.classList.add("burning");
+      msg.textContent = "Burn it! Gone.";
+      burnPaper(paper, () => { finish(); msg.textContent = "All that is left is ash."; });
     } else {
       finish();
-      if (msg) msg.textContent = "This page is crumpled up.";
+      if (msg) msg.textContent = "This page burned up.";
     }
   }
 }

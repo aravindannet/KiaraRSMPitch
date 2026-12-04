@@ -103,7 +103,7 @@ main { padding: 6px 12px 30px; }
 .footnum { text-align: center; font-size: .85rem; opacity: .6; margin-top: auto; }
 .blankPage { height: 100%; }
 
-.paperWrap { flex: 1; min-height: 120px; display: flex; align-items: center; justify-content: center; }
+.paperWrap { position: relative; flex: 1; min-height: 120px; display: flex; align-items: center; justify-content: center; }
 .paper {
   position: relative; width: 100%; height: 100%;
   background-image: repeating-linear-gradient(transparent, transparent 27px, #b9c7ee 28px);
@@ -123,40 +123,52 @@ main { padding: 6px 12px 30px; }
 .heart.still { animation: none; }
 @keyframes pop { 0% { transform: scale(0) rotate(-30deg); } 70% { transform: scale(1.4) rotate(10deg); } 100% { transform: scale(1) rotate(0); } }
 
-/* the squeeze: the page edges fold in to a jagged shape while it shrinks in jerks */
-.paper.crumpling { animation: crumple .9s forwards; background-color: #fffdf2; }
-@keyframes crumple {
-  0% { transform: scale(1) rotate(0);
-       clip-path: polygon(0 0, 33% 0, 66% 0, 100% 0, 100% 33%, 100% 66%, 100% 100%, 66% 100%, 33% 100%, 0 100%, 0 66%, 0 33%);
-       animation-timing-function: ease-out; }
-  20% { transform: scale(.88, .95) rotate(-3deg);
-        clip-path: polygon(3% 2%, 30% 6%, 64% 0, 97% 4%, 94% 33%, 100% 64%, 95% 97%, 64% 93%, 30% 100%, 4% 96%, 8% 64%, 0 35%);
-        animation-timing-function: ease-out; }
-  40% { transform: scale(.68, .74) rotate(6deg);
-        clip-path: polygon(10% 8%, 36% 16%, 62% 5%, 90% 12%, 82% 38%, 95% 62%, 86% 90%, 62% 80%, 36% 92%, 12% 86%, 20% 62%, 6% 38%);
-        animation-timing-function: ease-out; }
-  60% { transform: scale(.52, .48) rotate(-9deg);
-        clip-path: polygon(18% 14%, 38% 24%, 60% 12%, 84% 20%, 74% 42%, 88% 60%, 78% 84%, 60% 72%, 38% 86%, 20% 80%, 28% 60%, 14% 40%);
-        animation-timing-function: ease-out; }
-  80% { transform: scale(.4, .42) rotate(10deg);
-        clip-path: polygon(22% 18%, 40% 28%, 58% 16%, 80% 24%, 70% 44%, 82% 58%, 74% 80%, 58% 70%, 40% 82%, 24% 76%, 30% 58%, 18% 42%);
-        animation-timing-function: ease-out; }
-  100% { transform: scale(.3) rotate(-6deg);
-         clip-path: polygon(25% 22%, 41% 30%, 57% 20%, 76% 27%, 68% 45%, 78% 57%, 71% 77%, 57% 68%, 41% 78%, 27% 73%, 33% 57%, 22% 43%); }
+/* burning: the page vanishes from the bottom up, with a charred band above the fire */
+.paper.burning {
+  --burn: 0%;
+  -webkit-mask-image: linear-gradient(to top, transparent var(--burn), #000 calc(var(--burn) + 1%));
+          mask-image: linear-gradient(to top, transparent var(--burn), #000 calc(var(--burn) + 1%));
 }
-/* done: a bumpy ball of paper sits on the page */
-.paper.crumpled {
-  width: 190px; height: 190px; background: none; transform: rotate(-8deg);
-  animation: land .45s ease-out;
+.paper.burning::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to top, transparent calc(var(--burn) - 1%), #2a1000 calc(var(--burn) + 1%),
+              #a33c00 calc(var(--burn) + 4%), rgba(255,170,0,.45) calc(var(--burn) + 7%), transparent calc(var(--burn) + 11%));
 }
-@keyframes land {
-  0% { transform: scale(.6) rotate(-22deg); }
-  60% { transform: scale(1.1) rotate(-3deg); }
-  100% { transform: scale(1) rotate(-8deg); }
+.flame {
+  position: absolute; left: -3%; right: -3%; bottom: 0; height: 80px; margin-bottom: -26px;
+  pointer-events: none; z-index: 4;
+  background:
+    radial-gradient(ellipse 14px 46px at 50% 100%, #fff6b0 0%, #ffc20a 32%, #ff6a00 62%, rgba(255,60,0,0) 72%) 0 100% / 26px 100% repeat-x,
+    radial-gradient(ellipse 11px 34px at 50% 100%, #fff 0%, #ffd23a 35%, #ff4d00 65%, rgba(255,60,0,0) 74%) 11px 100% / 19px 100% repeat-x;
+  filter: drop-shadow(0 0 8px #ff7a00);
+  animation: flicker .18s infinite alternate;
+  transform-origin: 50% 100%;
 }
-.paper.crumpled textarea, .paper.crumpled .ro { display: none; }
-.paper .ball { width: 100%; height: 100%; }
-.paper .ball svg { width: 100%; height: 100%; display: block; overflow: visible; }
+@keyframes flicker {
+  from { transform: scaleY(.85) skewX(-3deg); background-position: 0 100%, 11px 100%; }
+  to   { transform: scaleY(1.15) skewX(3deg);  background-position: 5px 100%, 3px 100%; }
+}
+.spark {
+  position: absolute; bottom: 0; width: 5px; height: 5px; border-radius: 50%; z-index: 4;
+  background: #ffcf40; box-shadow: 0 0 6px 2px #ff8a00; pointer-events: none;
+  opacity: 0; animation: rise 1.2s ease-out infinite;
+}
+@keyframes rise {
+  0% { transform: translate(0, 0) scale(1); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translate(14px, -150px) scale(.2); opacity: 0; }
+}
+/* done: a pile of ash */
+.paper.burnt { width: 230px; height: 140px; background: none; animation: settle .5s ease-out; }
+@keyframes settle { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
+.paper.burnt textarea, .paper.burnt .ro { display: none; }
+.ash, .ash svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.ember { fill: #ff8a00; animation: glow 1.6s ease-in-out infinite alternate; }
+@keyframes glow { from { opacity: .2; } to { opacity: 1; } }
+.smoke circle { fill: rgba(160,160,160,.35); animation: smoke 3s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.smoke circle:nth-child(2) { animation-delay: -1s; }
+.smoke circle:nth-child(3) { animation-delay: -2s; }
+@keyframes smoke { 0% { transform: translateY(14px) scale(.6); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-26px) scale(1.5); opacity: 0; } }
 
 .pmsg { min-height: 1.3em; font-weight: bold; text-align: center; font-size: .9rem; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: center; }
