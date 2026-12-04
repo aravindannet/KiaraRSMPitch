@@ -395,7 +395,7 @@ function goPos(target) {
 // A page turn. The leaf is one solid sheet that swings on the spine in 3D,
 // so there are no seams or lines on it. Moving light and a shadow under the
 // page make it look like paper.
-const TURN_MS = 1050;
+const TURN_MS = 1600;
 
 function pageCopy(idx, side, W) {
   const d = el("div", "slot pcopy " + side);
