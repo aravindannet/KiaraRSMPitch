@@ -392,20 +392,14 @@ function goPos(target) {
   turnPage(target);
 }
 
-// A page turn. The leaf is one solid sheet that swings on the spine in 3D,
-// so there are no seams or lines on it. Moving light and a shadow under the
-// page make it look like paper.
+// ===== page turn =====
+// The turning page is drawn on a canvas. Each page is photographed once, then the
+// photo is drawn in thin slices along a smooth curve, so the paper really curves in 3D
+// with no seams and no pulled corners. If the photo can't be made, a flat 3D leaf is used.
 const TURN_MS = 1600;
-const CURL = 0.075;    // how far the free corners pull in at the middle of the turn (share of page height)
-
-// Outline of the turning page when it curls: the free corners are pulled in and the
-// top and bottom edges sag toward them. mirror = true when the free edge is on the left.
-function curlPath(W, H, c, mirror) {
-  const x = v => (mirror ? W - v : v).toFixed(1);
-  return 'path("M ' + x(0) + ' 0 Q ' + x(W * 0.6) + ' 0 ' + x(W) + ' ' + c.toFixed(1) +
-         ' L ' + x(W) + ' ' + (H - c).toFixed(1) +
-         ' Q ' + x(W * 0.6) + ' ' + H + ' ' + x(0) + ' ' + H + ' Z")';
-}
+const PERSP = 2000;     // how strong the 3D depth is
+const BEND_DEG = 34;    // how much the free edge trails behind at the middle of the turn
+const COL = 2;          // slice width in px
 
 function pageCopy(idx, side, W) {
   const d = el("div", "slot pcopy " + side);
@@ -415,83 +409,225 @@ function pageCopy(idx, side, W) {
   return d;
 }
 
-function turnPage(newPos) {
-  busy = true;
+// work out what is turning and what is under it
+function planTurn(newPos) {
   const fwd = newPos > pos;
   const W = slotEl.L.offsetWidth;          // one page wide
-  let hingeLeft, leafX, frontIdx, backIdx, frontSide, backSide, from, to;
-
+  const P = { fwd, W, newPos, from: 0, to: 180, backIdx: null, frontSide: "", backSide: "" };
   if (single) {
-    hingeLeft = true; leafX = 0; frontSide = ""; backSide = ""; backIdx = null;
-    if (fwd) { frontIdx = slotIdx.L; from = 0; to = 180; renderSlot("L", newPos); }
-    else { frontIdx = newPos; from = 180; to = 0; }
+    P.hingeLeft = true;
+    if (fwd) { P.frontIdx = slotIdx.L; P.prep = () => renderSlot("L", newPos); P.finish = () => {}; }
+    else { P.frontIdx = newPos; P.from = 180; P.to = 0; P.prep = () => {}; P.finish = () => renderSlot("L", newPos); }
   } else if (fwd) {
-    hingeLeft = true; leafX = W; frontSide = "sideR"; backSide = "sideL"; from = 0; to = 180;
-    frontIdx = slotIdx.R; backIdx = newPos;
-    renderSlot("R", newPos + 1);
+    P.hingeLeft = true; P.frontSide = "sideR"; P.backSide = "sideL";
+    P.frontIdx = slotIdx.R; P.backIdx = newPos;
+    P.prep = () => renderSlot("R", newPos + 1);
+    P.finish = () => renderSlot("L", newPos);
   } else {
-    hingeLeft = false; leafX = 0; frontSide = "sideL"; backSide = "sideR"; from = 0; to = 180;
-    frontIdx = slotIdx.L; backIdx = newPos + 1;
-    renderSlot("L", newPos);
+    P.hingeLeft = false; P.frontSide = "sideL"; P.backSide = "sideR";
+    P.frontIdx = slotIdx.L; P.backIdx = newPos + 1;
+    P.prep = () => renderSlot("L", newPos);
+    P.finish = () => renderSlot("R", newPos + 1);
   }
+  return P;
+}
 
+function endTurn(P, parts) {
+  P.finish();
+  parts.forEach(x => x.remove());
+  pos = P.newPos;
+  busy = false;
+  updateLabel();
+}
+
+// ----- take a photo of a page -----
+function inlineStyles(src, dst) {
+  const cs = getComputedStyle(src);
+  let css = "";
+  for (let i = 0; i < cs.length; i++) css += cs[i] + ":" + cs.getPropertyValue(cs[i]) + ";";
+  dst.setAttribute("style", css);
+  for (let i = 0; i < src.children.length; i++) inlineStyles(src.children[i], dst.children[i]);
+}
+
+function photo(idx, side, W, H, dpr) {
+  return new Promise((resolve, reject) => {
+    const holder = el("div");
+    holder.style.cssText = "position:fixed;left:-20000px;top:0;width:" + W + "px;height:" + H + "px;";
+    const copy = pageCopy(idx, side, W);
+    holder.append(copy);
+    document.body.append(holder);
+    let svg;
+    try {
+      const clone = copy.cloneNode(true);
+      inlineStyles(copy, clone);
+      clone.style.position = "absolute";
+      clone.style.left = "0px"; clone.style.top = "0px";
+      clone.style.width = W + "px"; clone.style.height = H + "px";
+      clone.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
+      svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '">' +
+            '<foreignObject x="0" y="0" width="' + W + '" height="' + H + '">' +
+            new XMLSerializer().serializeToString(clone) + '</foreignObject></svg>';
+    } catch (e) { holder.remove(); reject(e); return; }
+    holder.remove();
+    const img = new Image();
+    const timer = setTimeout(() => reject(new Error("photo timed out")), 2000);
+    img.onload = () => {
+      clearTimeout(timer);
+      try {
+        const cv = document.createElement("canvas");
+        cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+        const cx = cv.getContext("2d");
+        cx.scale(dpr, dpr);
+        cx.drawImage(img, 0, 0, W, H);
+        resolve(cv);
+      } catch (e) { reject(e); }
+    };
+    img.onerror = () => { clearTimeout(timer); reject(new Error("photo failed")); };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+}
+
+// ----- the curved turn, drawn on a canvas -----
+async function turnCanvas(P) {
+  const W = P.W, H = book.offsetHeight;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const [front, back] = await Promise.all([
+    photo(P.frontIdx, P.frontSide, W, H, dpr),
+    photo(P.backIdx, P.backSide, W, H, dpr)
+  ]);
+  P.prep();
+
+  const bw = book.offsetWidth;
+  const mx = single ? W : W * 0.45, my = H * 0.22;       // room around the book for the page to swing
+  const hx = mx + (single ? 0 : bw / 2);                  // where the spine is on the canvas
+  const cy = my + H / 2;
+  const cv = el("canvas", "flipCanvas");
+  cv.width = Math.round((bw + 2 * mx) * dpr);
+  cv.height = Math.round((H + 2 * my) * dpr);
+  cv.style.left = (-mx) + "px"; cv.style.top = (-my) + "px";
+  cv.style.width = (bw + 2 * mx) + "px"; cv.style.height = (H + 2 * my) + "px";
+  const ctx = cv.getContext("2d");
   const shadow = el("div", "flipShadow");
-  book.append(shadow);
+  book.append(shadow, cv);
 
-  const leaf = el("div", hingeLeft ? "leaf" : "leaf rev");
-  leaf.style.left = leafX + "px";
-  leaf.style.width = W + "px";
-  const sf = el("div", "sf"), sb = el("div", "sb");
-  sf.append(pageCopy(frontIdx, frontSide, W));
-  sb.append(pageCopy(backIdx, backSide, W));
-  leaf.append(sf, sb);
-  book.append(leaf);
-
-  const sgn = hingeLeft ? -1 : 1;          // which way the leaf swings
-  const H = leaf.offsetHeight;
+  const N = Math.max(40, Math.ceil(W / COL)), du = W / N;
+  const dir = P.hingeLeft ? 1 : -1;
+  const m = P.to > P.from ? 1 : -1;
+  const xs = new Float64Array(N + 1), zs = new Float64Array(N + 1);
+  const sc = new Float64Array(N + 1), sx = new Float64Array(N + 1), am = new Float64Array(N);
+  const order = Array.from({ length: N }, (_, i) => i);
+  const rad = Math.PI / 180;
   const t0 = performance.now();
 
   function frame(now) {
     const p = Math.min(1, (now - t0) / TURN_MS);
     const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
-    const th = from + (to - from) * e;
-    const s = Math.sin(th * Math.PI / 180);
+    const th = P.from + (P.to - P.from) * e;
+    const B = BEND_DEG * Math.sin(Math.PI * p);
+
+    // follow the curve of the paper from the spine to the free edge
+    let X = 0, Z = 0;
+    xs[0] = 0; zs[0] = 0;
+    for (let j = 0; j < N; j++) {
+      const a = (th - m * B * ((j + 0.5) * du / W)) * rad;
+      am[j] = a;
+      X += du * Math.cos(a); Z += du * Math.sin(a);
+      xs[j + 1] = X; zs[j + 1] = Z;
+    }
+    for (let j = 0; j <= N; j++) {
+      sc[j] = PERSP / Math.max(300, PERSP - zs[j]);
+      sx[j] = hx + dir * xs[j] * sc[j];
+    }
+    order.sort((i, k) => (zs[i] + zs[i + 1]) - (zs[k] + zs[k + 1]));   // far slices first
+
+    // Slices are placed on exact device pixels: neighbours share an edge, so they never
+    // overlap (no doubled shading) and never leave a gap (no lines).
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    const sinTh = Math.sin(th * rad);
+    const hlCenter = 0.25 + 0.55 * (th / 180);
+    for (let k = 0; k < N; k++) {
+      const j = order[k];
+      const xa = Math.round(sx[j] * dpr), xb = Math.round(sx[j + 1] * dpr);
+      const w = Math.abs(xb - xa);
+      if (w < 1) continue;
+      const x0 = Math.min(xa, xb);
+      const a = am[j];
+      const s = (sc[j] + sc[j + 1]) / 2;
+      const dh = H * s * dpr, dy = cy * dpr - dh / 2;   // heights stay smooth: only the sides must sit on whole pixels
+      const u0 = j * du, u1 = (j + 1) * du, uc = (u0 + u1) / 2 / W;
+      const isFront = Math.cos(a) >= 0;
+      const srcX = isFront ? (P.hingeLeft ? u0 : W - u1) : (P.hingeLeft ? W - u1 : u0);
+      ctx.drawImage(isFront ? front : back, srcX * dpr, 0, du * dpr, H * dpr, x0, dy, w, dh);
+      // light: darker where the paper turns away, and a bright band sliding across it
+      const dark = 0.45 * Math.abs(Math.sin(a)) * (0.3 + 0.7 * uc);
+      if (dark > 0.005) { ctx.fillStyle = "rgba(0,0,0," + dark.toFixed(3) + ")"; ctx.fillRect(x0, dy, w, dh); }
+      const hl = 0.34 * sinTh * Math.exp(-Math.pow((uc - hlCenter) / 0.12, 2));
+      if (hl > 0.01) { ctx.fillStyle = "rgba(255,255,255," + hl.toFixed(3) + ")"; ctx.fillRect(x0, dy, w, dh); }
+    }
+
+    // the shadow the page throws on the paper next to its free edge
+    const edge = sx[N] - mx;
+    const hinge = hx - mx;
+    const sw = 0.45 * W;
+    const toward = edge >= hinge ? "right" : "left";
+    const visible = single && edge <= 0 ? 0 : 1;
+    const sl = Math.max(0, toward === "right" ? edge : edge - sw);      // keep the shadow on the book
+    const sr = Math.min(bw, (toward === "right" ? edge : edge - sw) + sw);
+    shadow.style.left = sl + "px";
+    shadow.style.width = Math.max(0, sr - sl) + "px";
+    shadow.style.opacity = (0.8 * sinTh * visible).toFixed(3);
+    shadow.style.background = "linear-gradient(to " + toward + ", rgba(0,0,0,.34), rgba(0,0,0,0))";
+
+    if (p < 1) requestAnimationFrame(frame);
+    else endTurn(P, [cv, shadow]);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ----- fallback: a flat leaf turned with CSS 3D -----
+function turnFlat(P) {
+  const W = P.W;
+  P.prep();
+  const shadow = el("div", "flipShadow");
+  const leaf = el("div", P.hingeLeft ? "leaf" : "leaf rev");
+  leaf.style.left = (P.hingeLeft && !single ? W : 0) + "px";
+  leaf.style.width = W + "px";
+  const sf = el("div", "sf"), sb = el("div", "sb");
+  sf.append(pageCopy(P.frontIdx, P.frontSide, W));
+  sb.append(pageCopy(P.backIdx, P.backSide, W));
+  leaf.append(sf, sb);
+  book.append(shadow, leaf);
+  const sgn = P.hingeLeft ? -1 : 1;
+  const t0 = performance.now();
+  function frame(now) {
+    const p = Math.min(1, (now - t0) / TURN_MS);
+    const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+    const th = P.from + (P.to - P.from) * e;
+    const s = Math.sin(th * Math.PI / 180), c = Math.cos(th * Math.PI / 180);
     leaf.style.transform = "rotateY(" + (sgn * th).toFixed(2) + "deg)";
-    // light: the free edge gets darker as the page turns, with a bright band that slides across
     leaf.style.setProperty("--da", (0.42 * s).toFixed(3));
     leaf.style.setProperty("--hh", (0.38 * s).toFixed(3));
     leaf.style.setProperty("--hl", (25 + 55 * (th / 180)).toFixed(1) + "%");
-    // the curl: pull the free corners in and darken the rolled edge
-    const curl = Math.sin(Math.PI * p);
-    const cpx = curl * CURL * H;
-    sf.style.clipPath = curlPath(W, H, cpx, !hingeLeft);
-    sb.style.clipPath = curlPath(W, H, cpx, hingeLeft);
-    leaf.style.setProperty("--lip", (0.34 * curl).toFixed(3));
-
-    // the shadow the leaf throws on the page next to its free edge
-    const c = Math.cos(th * Math.PI / 180);
     const sw = 0.45 * W;
     let left, toward, visible = 1;
     if (single) { left = c * W; toward = "right"; if (th >= 90) visible = 0; }
-    else if (hingeLeft) { const edge = W + c * W; toward = c >= 0 ? "right" : "left"; left = c >= 0 ? edge : edge - sw; }
+    else if (P.hingeLeft) { const edge = W + c * W; toward = c >= 0 ? "right" : "left"; left = c >= 0 ? edge : edge - sw; }
     else { const edge = W - c * W; toward = c >= 0 ? "left" : "right"; left = c >= 0 ? edge - sw : edge; }
     shadow.style.left = left + "px";
     shadow.style.width = sw + "px";
     shadow.style.opacity = (0.8 * s * visible).toFixed(3);
     shadow.style.background = "linear-gradient(to " + toward + ", rgba(0,0,0,.34), rgba(0,0,0,0))";
-
-    if (p < 1) { requestAnimationFrame(frame); return; }
-    if (single) {
-      if (!fwd) renderSlot("L", newPos);
-    } else if (fwd) renderSlot("L", newPos);
-    else renderSlot("R", newPos + 1);
-    leaf.remove();
-    shadow.remove();
-    pos = newPos;
-    busy = false;
-    updateLabel();
+    if (p < 1) requestAnimationFrame(frame);
+    else endTurn(P, [leaf, shadow]);
   }
   requestAnimationFrame(frame);
+}
+
+function turnPage(newPos) {
+  busy = true;
+  const P = planTurn(newPos);
+  turnCanvas(P).catch(() => turnFlat(P));
 }
 
 $("next").onclick = () => goPos(pos + step());
