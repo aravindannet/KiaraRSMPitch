@@ -396,6 +396,16 @@ function goPos(target) {
 // so there are no seams or lines on it. Moving light and a shadow under the
 // page make it look like paper.
 const TURN_MS = 1600;
+const CURL = 0.075;    // how far the free corners pull in at the middle of the turn (share of page height)
+
+// Outline of the turning page when it curls: the free corners are pulled in and the
+// top and bottom edges sag toward them. mirror = true when the free edge is on the left.
+function curlPath(W, H, c, mirror) {
+  const x = v => (mirror ? W - v : v).toFixed(1);
+  return 'path("M ' + x(0) + ' 0 Q ' + x(W * 0.6) + ' 0 ' + x(W) + ' ' + c.toFixed(1) +
+         ' L ' + x(W) + ' ' + (H - c).toFixed(1) +
+         ' Q ' + x(W * 0.6) + ' ' + H + ' ' + x(0) + ' ' + H + ' Z")';
+}
 
 function pageCopy(idx, side, W) {
   const d = el("div", "slot pcopy " + side);
@@ -438,6 +448,7 @@ function turnPage(newPos) {
   book.append(leaf);
 
   const sgn = hingeLeft ? -1 : 1;          // which way the leaf swings
+  const H = leaf.offsetHeight;
   const t0 = performance.now();
 
   function frame(now) {
@@ -450,6 +461,12 @@ function turnPage(newPos) {
     leaf.style.setProperty("--da", (0.42 * s).toFixed(3));
     leaf.style.setProperty("--hh", (0.38 * s).toFixed(3));
     leaf.style.setProperty("--hl", (25 + 55 * (th / 180)).toFixed(1) + "%");
+    // the curl: pull the free corners in and darken the rolled edge
+    const curl = Math.sin(Math.PI * p);
+    const cpx = curl * CURL * H;
+    sf.style.clipPath = curlPath(W, H, cpx, !hingeLeft);
+    sb.style.clipPath = curlPath(W, H, cpx, hingeLeft);
+    leaf.style.setProperty("--lip", (0.34 * curl).toFixed(3));
 
     // the shadow the leaf throws on the page next to its free edge
     const c = Math.cos(th * Math.PI / 180);
