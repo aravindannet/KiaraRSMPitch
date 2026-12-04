@@ -134,30 +134,36 @@ main { padding: 6px 12px 30px; }
   background: linear-gradient(to top, transparent calc(var(--burn) - 1%), #2a1000 calc(var(--burn) + 1%),
               #a33c00 calc(var(--burn) + 4%), rgba(255,170,0,.45) calc(var(--burn) + 7%), transparent calc(var(--burn) + 11%));
 }
-.flame {
-  position: absolute; left: -3%; right: -3%; bottom: 0; height: 80px; margin-bottom: -26px;
+/* one fire, connected from the bottom of the page up to the flames at the front */
+.fire {
+  position: absolute; left: -3%; right: -3%; bottom: 0; height: 0; margin-bottom: -12px;
   pointer-events: none; z-index: 4;
+  filter: drop-shadow(0 0 10px #ff7a00);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
+          mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
+}
+.fireTop {
+  position: absolute; left: 0; right: 0; top: 0; height: 72px; transform-origin: 50% 100%;
   background:
-    radial-gradient(ellipse 14px 46px at 50% 100%, #fff6b0 0%, #ffc20a 32%, #ff6a00 62%, rgba(255,60,0,0) 72%) 0 100% / 26px 100% repeat-x,
-    radial-gradient(ellipse 11px 34px at 50% 100%, #fff 0%, #ffd23a 35%, #ff4d00 65%, rgba(255,60,0,0) 74%) 11px 100% / 19px 100% repeat-x;
-  filter: drop-shadow(0 0 8px #ff7a00);
+    radial-gradient(ellipse 15px 54px at 50% 100%, #fff6b0 0%, #ffc20a 32%, #ff6a00 62%, rgba(255,60,0,0) 72%) 0 100% / 27px 100% repeat-x,
+    radial-gradient(ellipse 11px 38px at 50% 100%, #fff 0%, #ffd23a 35%, #ff4d00 65%, rgba(255,60,0,0) 74%) 11px 100% / 19px 100% repeat-x;
   animation: flicker .18s infinite alternate;
-  transform-origin: 50% 100%;
 }
-.flame.base {
-  bottom: 0 !important; height: 120px; margin-bottom: -14px; z-index: 5;
+/* the body of the fire: flames that keep streaming upward, joined to the tips above */
+.fireBody {
+  position: absolute; left: 0; right: 0; top: 40px; bottom: 0;
   background:
-    radial-gradient(ellipse 20px 80px at 50% 100%, #fff6b0 0%, #ffc20a 30%, #ff6a00 60%, rgba(255,60,0,0) 72%) 0 100% / 34px 100% repeat-x,
-    radial-gradient(ellipse 15px 58px at 50% 100%, #fff 0%, #ffd23a 35%, #ff4d00 65%, rgba(255,60,0,0) 74%) 14px 100% / 25px 100% repeat-x;
-  animation-duration: .22s;
+    radial-gradient(ellipse 16px 80px at 50% 100%, rgba(255,245,170,.8) 0%, rgba(255,175,10,.65) 40%, rgba(255,70,0,.35) 70%, rgba(255,60,0,0) 78%) 0 0 / 37px 131px repeat,
+    radial-gradient(ellipse 12px 62px at 50% 100%, rgba(255,255,255,.65) 0%, rgba(255,205,50,.6) 42%, rgba(255,80,0,.3) 72%, rgba(255,60,0,0) 80%) 17px 40px / 23px 97px repeat,
+    radial-gradient(ellipse 10px 48px at 50% 100%, rgba(255,230,120,.6) 0%, rgba(255,120,0,.4) 60%, rgba(255,60,0,0) 80%) 7px 70px / 17px 71px repeat,
+    linear-gradient(to top, #ff3300, #ff6a00 45%, #ff9d00 80%, #ffb400);
+  filter: blur(1.2px);
+  animation: stream .8s linear infinite;
 }
-.glow {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 0; pointer-events: none; z-index: 3;
-  background: linear-gradient(to top, rgba(255,110,0,.5), rgba(255,140,0,.18) 60%, rgba(255,140,0,0));
-}
+@keyframes stream { to { background-position: 0 -131px, 17px -57px, 7px -1px, 0 0; } }
 @keyframes flicker {
-  from { transform: scaleY(.85) skewX(-3deg); background-position: 0 100%, 11px 100%; }
-  to   { transform: scaleY(1.15) skewX(3deg);  background-position: 5px 100%, 3px 100%; }
+  from { transform: scaleY(.88) skewX(-3deg); background-position: 0 100%, 11px 100%; }
+  to   { transform: scaleY(1.12) skewX(3deg);  background-position: 5px 100%, 3px 100%; }
 }
 .spark {
   position: absolute; bottom: 0; width: 5px; height: 5px; border-radius: 50%; z-index: 4;

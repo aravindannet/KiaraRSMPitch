@@ -238,13 +238,13 @@ function makeAshSVG(seed) {
   return wrap;
 }
 
-// The page burns from the bottom up, with flames along the edge.
+// The page burns from the bottom up. One fire stays connected from the bottom
+// of the page to the flames at the front, and it grows taller as it climbs.
 function burnPaper(paper, done) {
   const wrap = paper.parentElement;
-  const flame = el("div", "flame");          // the front that climbs up the page
-  const base = el("div", "flame base");      // the fire that stays at the bottom
-  const glow = el("div", "glow");            // warm glow over the part that already burned
-  wrap.append(glow, base, flame);
+  const fire = el("div", "fire");
+  fire.append(el("div", "fireBody"), el("div", "fireTop"));
+  wrap.append(fire);
   const sparks = [];
   for (let i = 0; i < 14; i++) {
     const sp = el("span", "spark");
@@ -254,22 +254,19 @@ function burnPaper(paper, done) {
     wrap.append(sp);
     sparks.push(sp);
   }
-  const t0 = performance.now(), D = 2400;
+  const t0 = performance.now(), D = 2400, TIP = 48;
   function tick(t) {
     const k = Math.min(1, (t - t0) / D);
     const b = k * 115;
     paper.style.setProperty("--burn", b + "%");
-    flame.style.bottom = Math.min(b, 100) + "%";
-    const fade = k > 0.9 ? String(1 - (k - 0.9) / 0.1) : "1";
-    flame.style.opacity = fade;
-    glow.style.height = Math.min(b, 100) + "%";
-    glow.style.opacity = fade;
-    base.style.opacity = k > 0.94 ? String(1 - (k - 0.94) / 0.06) : "1";
+    // the fire reaches from the bottom up to the burn line, plus the flame tips above it
+    let h = Math.min(b, 100);
+    const dying = k > 0.88 ? 1 - (k - 0.88) / 0.12 : 1;   // at the end it dies down from the top
+    fire.style.height = "calc(" + (h * dying).toFixed(2) + "% + " + (TIP * dying).toFixed(1) + "px)";
+    fire.style.opacity = k > 0.95 ? String(1 - (k - 0.95) / 0.05) : "1";
     if (k < 1) requestAnimationFrame(tick);
     else {
-      flame.remove();
-      base.remove();
-      glow.remove();
+      fire.remove();
       sparks.forEach(sp => sp.remove());
       paper.style.removeProperty("--burn");
       done();
