@@ -202,6 +202,95 @@ function drawStickers(layer, paper, p, ro, state_) {
   });
 }
 
+// ----- the emoji palette -----
+// Tabs for Mood stickers, Recent and every emoji group, plus a search box.
+const emojiOK = {};
+let emojiProbe = null;
+// Some phones and computers are older than the emoji list. This checks that an emoji
+// draws as one picture, so the palette does not fill up with empty boxes.
+function emojiShows(e) {
+  if (e in emojiOK) return emojiOK[e];
+  if (!emojiProbe) {
+    const cv = document.createElement("canvas");
+    const cx = cv.getContext("2d");
+    cx.font = "32px sans-serif";
+    emojiProbe = { cx, base: cx.measureText("😀").width, tofu: cx.measureText("􏿽").width };
+  }
+  let ok = true;
+  try {
+    const w = emojiProbe.cx.measureText(e).width;
+    ok = w > 0 && Math.abs(w - emojiProbe.tofu) > 0.5 && w < emojiProbe.base * 1.6;
+  } catch (err) { ok = true; }
+  emojiOK[e] = ok;
+  return ok;
+}
+
+function buildPalette(tray, onPick) {
+  const tabs = el("div", "trayTabs");
+  const search = el("input", "traySearch");
+  search.type = "search";
+  search.placeholder = "Search all emojis (pizza, cat, heart...)";
+  search.setAttribute("aria-label", "Search emojis");
+  const grid = el("div", "trayGrid");
+  tray.append(tabs, search, grid);
+
+  const cats = [
+    { id: "mood", icon: "😀", name: "Mood" },
+    { id: "recent", icon: "🕘", name: "Recent" }
+  ].concat(EMOJI_DATA.map(g => ({ id: g.id, icon: g.icon, name: g.name })));
+  let cur = "mood";
+
+  const fill = list => {
+    grid.replaceChildren();
+    list.forEach(item => {
+      const e = item[0], name = item[1];
+      if (!emojiShows(e)) return;
+      const b = el("button", "", e);
+      b.type = "button";
+      b.title = name;
+      b.setAttribute("aria-label", "Add a " + name + " sticker");
+      b.onclick = () => onPick(e);
+      grid.append(b);
+    });
+    if (!grid.firstChild) grid.append(el("p", "trayNone", "Nothing here yet."));
+    grid.scrollTop = 0;
+  };
+  const listFor = id => {
+    if (id === "mood") return STICKERS.map(s => [s.e, s.name]);
+    if (id === "recent") return (state.recent || []).map(e => [e, "recent"]);
+    return EMOJI_DATA.find(g => g.id === id).list;
+  };
+  const show = id => {
+    cur = id;
+    search.value = "";
+    tabs.querySelectorAll("button").forEach(t => t.classList.toggle("on", t.dataset.id === id));
+    fill(listFor(id));
+  };
+  cats.forEach(c => {
+    const t = el("button", "tab", c.icon);
+    t.type = "button";
+    t.dataset.id = c.id;
+    t.title = c.name;
+    t.setAttribute("aria-label", c.name);
+    t.onclick = () => show(c.id);
+    tabs.append(t);
+  });
+  search.oninput = () => {
+    const q = search.value.trim().toLowerCase();
+    if (!q) { fill(listFor(cur)); return; }
+    const hits = [];
+    for (const g of EMOJI_DATA) {
+      for (const item of g.list) {
+        if (item[1].includes(q)) hits.push(item);
+        if (hits.length >= 200) break;
+      }
+      if (hits.length >= 200) break;
+    }
+    fill(hits);
+  };
+  show("mood");
+}
+
 function buildPage(idx, ro) {
   const p = state.pages[idx - 2];
   const w = el("div", "inner");
@@ -234,24 +323,19 @@ function buildPage(idx, ro) {
   let tray = null;
   if (!ro) {
     tray = el("div", "tray hidden");
-    STICKERS.forEach(s => {
-      const b = el("button", "", s.e);
-      b.type = "button";
-      b.title = s.name;
-      b.setAttribute("aria-label", "Add a " + s.name + " sticker");
-      b.onclick = () => {
-        p.stickers = p.stickers || [];
-        if (p.stickers.length >= MAX_STICKERS) { msg.textContent = "That page is full of stickers!"; return; }
-        p.stickers.push({ e: s.e, x: 0.2 + Math.random() * 0.6, y: 0.15 + Math.random() * 0.6, r: Math.round(Math.random() * 30 - 15) });
-        stickerState.sel = p.stickers.length - 1;
-        stickerState.fresh = stickerState.sel;
-        persist();
-        drawStickers(layer, paper, p, ro, stickerState);
-      };
-      tray.append(b);
-    });
     w.append(tray);
   }
+  // put one sticker on the page
+  const addSticker = e => {
+    p.stickers = p.stickers || [];
+    if (p.stickers.length >= MAX_STICKERS) { msg.textContent = "That page is full of stickers!"; return; }
+    p.stickers.push({ e, x: 0.2 + Math.random() * 0.6, y: 0.15 + Math.random() * 0.6, r: Math.round(Math.random() * 30 - 15) });
+    stickerState.sel = p.stickers.length - 1;
+    stickerState.fresh = stickerState.sel;
+    state.recent = [e].concat((state.recent || []).filter(x => x !== e)).slice(0, 18);
+    persist();
+    drawStickers(layer, paper, p, ro, stickerState);
+  };
   const msg = el("div", "pmsg");
   w.append(msg);
 
@@ -265,6 +349,7 @@ function buildPage(idx, ro) {
     const del = el("button", "danger", "Delete page");
     const stBtn = el("button", "", "Stickers");
     stBtn.onclick = () => {
+      if (!tray.firstChild) buildPalette(tray, addSticker);   // built the first time it is opened
       tray.classList.toggle("hidden");
       stBtn.textContent = tray.classList.contains("hidden") ? "Stickers" : "Done";
     };
