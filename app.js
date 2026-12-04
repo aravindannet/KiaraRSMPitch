@@ -396,14 +396,16 @@ function goPos(target) {
 // The turning leaf is cut into thin vertical strips nested inside each other.
 // Each strip is turned a little less than the one before it, so the page curls.
 // Shading on the strips and a shadow on the page underneath finish the look.
-const STRIPS = 9;
+const STRIPS = 14;
 const BEND = 4.2;      // degrees of curl per strip at the middle of the turn
 const TURN_MS = 1050;
 
-function pageCopy(idx, side, offset, W) {
+const SEAM = 2;   // each strip reaches this many px under its neighbour, so no gap shows between them
+
+function pageCopy(idx, side, offset, W, extra) {
   const d = el("div", "slot pcopy " + side);
   d.style.width = W + "px";
-  d.style.left = (-offset) + "px";
+  d.style.left = (-offset + extra) + "px";
   if (idx !== null && idx !== undefined) d.append(buildItem(idx, true));
   return d;
 }
@@ -441,8 +443,13 @@ function turnPage(newPos) {
     s.style.transformOrigin = hingeLeft ? "left center" : "right center";
     if (i === 0) s.style.zIndex = "6";
     const sf = el("div", "sf"), sb = el("div", "sb");
-    sf.append(pageCopy(frontIdx, frontSide, hingeLeft ? i * w : (STRIPS - 1 - i) * w, W));
-    sb.append(pageCopy(backIdx, backSide, hingeLeft ? (STRIPS - 1 - i) * w : i * w, W));
+    // the overlap goes on the side away from the hinge
+    const extra = hingeLeft ? 0 : SEAM;
+    sf.style.left = hingeLeft ? "0" : (-SEAM) + "px";
+    sf.style.right = hingeLeft ? (-SEAM) + "px" : "0";
+    sb.style.left = sf.style.left; sb.style.right = sf.style.right;
+    sf.append(pageCopy(frontIdx, frontSide, hingeLeft ? i * w : (STRIPS - 1 - i) * w, W, extra));
+    sb.append(pageCopy(backIdx, backSide, hingeLeft ? (STRIPS - 1 - i) * w : i * w, W, extra));
     s.append(sf, sb);
     parent.append(s);
     parent = s;
@@ -458,10 +465,15 @@ function turnPage(newPos) {
     const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
     const th = from + (to - from) * e;
     const bend = Math.sin(Math.PI * p) * BEND;
+    // shade at the fold lines between strips, so the dark and light blend smoothly
+    const shadeAt = k => 0.4 * Math.abs(Math.sin((th - m * Math.max(0, k - 0.5) * bend) * Math.PI / 180));
     strips.forEach((s, i) => {
       s.style.transform = "rotateY(" + (i === 0 ? sgn * th : -sgn * m * bend).toFixed(2) + "deg)";
-      const mag = th - m * i * bend;
-      s.style.setProperty("--sh", (0.4 * Math.abs(Math.sin(mag * Math.PI / 180))).toFixed(3));
+      const near = shadeAt(i).toFixed(3), far = shadeAt(i + 1).toFixed(3);   // hinge side, free side
+      s.style.setProperty("--fa", hingeLeft ? near : far);
+      s.style.setProperty("--fb", hingeLeft ? far : near);
+      s.style.setProperty("--ba", hingeLeft ? far : near);
+      s.style.setProperty("--bb", hingeLeft ? near : far);
     });
 
     // the shadow the leaf throws on the page next to its free edge

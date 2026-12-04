@@ -239,9 +239,11 @@ main { padding: 6px 12px 30px; }
 
 /* ===== page flip ===== */
 .strip { position: absolute; top: 0; bottom: 0; transform-style: preserve-3d; }
-.sf, .sb { position: absolute; top: 0; bottom: 0; left: -0.5px; right: -0.5px; overflow: hidden; backface-visibility: hidden; }
+.sf, .sb { position: absolute; top: 0; bottom: 0; overflow: hidden; backface-visibility: hidden; }
 .sb { transform: rotateY(180deg); }
-.sf::after, .sb::after { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,var(--sh, 0)); pointer-events: none; z-index: 30; }
+.sf::after, .sb::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 30; }
+.sf::after { background: linear-gradient(to right, rgba(0,0,0,var(--fa, 0)), rgba(0,0,0,var(--fb, 0))); }
+.sb::after { background: linear-gradient(to right, rgba(0,0,0,var(--ba, 0)), rgba(0,0,0,var(--bb, 0))); }
 .pcopy { position: absolute !important; top: 0; bottom: 0; box-shadow: none !important; transition: none !important; opacity: 1 !important; border-radius: 0 !important; }
 .flipShadow { position: absolute; top: 0; bottom: 0; z-index: 5; pointer-events: none; opacity: 0; }
 
