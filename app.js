@@ -235,7 +235,7 @@ function buildPalette(tray, onPick) {
   tray.append(tabs, search, grid);
 
   const cats = [
-    { id: "mood", icon: "😀", name: "Mood" },
+    { id: "mood", icon: "🎭", name: "Mood" },
     { id: "recent", icon: "🕘", name: "Recent" }
   ].concat(EMOJI_DATA.map(g => ({ id: g.id, icon: g.icon, name: g.name })));
   let cur = "mood";
