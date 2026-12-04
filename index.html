@@ -15,6 +15,7 @@
       <input id="goInput" type="number" min="1" placeholder="Page #" aria-label="Page number">
       <button type="submit">Go</button>
     </form>
+    <button id="navLock">Secret lock</button>
     <select id="theme" aria-label="Theme">
       <option value="rainbow">Rainbow</option>
       <option value="space">Space</option>
@@ -43,6 +44,7 @@
             <p>Tap to open</p>
           </div>
           <div class="clasp"></div>
+          <div class="padlock" aria-hidden="true"></div>
         </div>
         <div class="cb"></div>
       </div>
@@ -55,6 +57,18 @@
     <button id="next">Next &rarr;</button>
   </div>
 </main>
+<div id="lockModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+  <div id="lockCard" class="lockCard">
+    <div class="padlock big" aria-hidden="true"></div>
+    <h2 id="lockTitle"></h2>
+    <p id="lockSub" class="lockSub"></p>
+    <div id="lockDots" class="dots"></div>
+    <p id="lockMsg" class="lockMsg"></p>
+    <div id="lockPad" class="pad"></div>
+    <div id="lockChoices" class="choices"></div>
+    <button id="lockCancel" class="plain">Cancel</button>
+  </div>
+</div>
 <script src="app.js"></script>
 </body>
 </html>

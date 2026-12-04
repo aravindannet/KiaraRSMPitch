@@ -28,6 +28,8 @@ let single = false;
 let pos = 0;          // first item on show
 let busy = false;     // true while a page is flipping
 let openWin = -1;     // which window is open on the Windows page
+let lockStep = null;  // the step the secret-code box is on, or null when it is closed
+let lockBuf = "";     // the digits typed so far
 
 function load() {
   try {
@@ -318,7 +320,13 @@ function renderSlotOf(idx) {
   const key = slotIdx.L === idx ? "L" : slotIdx.R === idx ? "R" : null;
   if (key) renderSlot(key, idx);
 }
+function clearSlots() {
+  slotIdx.L = -1; slotIdx.R = -1;
+  slotEl.L.replaceChildren(); slotEl.R.replaceChildren();
+}
 function renderBoth() {
+  // a locked, closed book keeps its pages out of the page until it is opened
+  if (!isOpen() && state.code) { clearSlots(); return; }
   renderSlot("L", pos);
   if (single) { slotIdx.R = -1; slotEl.R.replaceChildren(); }
   else renderSlot("R", pos + 1);
@@ -361,7 +369,7 @@ function openBook() {
   busy = true;
   setTimeout(() => { busy = false; }, 1000);
 }
-$("cover").onclick = () => { renderBoth(); updateLabel(); openBook(); };
+$("cover").onclick = () => unlockThen(() => { openBook(); renderBoth(); updateLabel(); });
 $("cover").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("cover").click(); } };
 $("closeBook").onclick = () => {
   if (busy) return;
@@ -369,12 +377,16 @@ $("closeBook").onclick = () => {
   stage.classList.add("closed");
   $("closeBook").classList.add("hidden");
   $("pager").classList.add("hidden");
+  if (state.code) setTimeout(() => { if (!isOpen()) clearSlots(); }, 1100);
 };
 
 function goPos(target) {
   if (busy) return;
   target = Math.max(0, Math.min(target, posFor(total() - 1)));
-  if (!isOpen()) { pos = target; renderBoth(); updateLabel(); openBook(); return; }
+  if (!isOpen()) {
+    unlockThen(() => { pos = target; openBook(); renderBoth(); updateLabel(); });
+    return;
+  }
   commit();
   if (target === pos) { renderBoth(); updateLabel(); return; }
   if (single) {
@@ -417,7 +429,7 @@ function flip(newPos) {
 $("next").onclick = () => goPos(pos + step());
 $("prev").onclick = () => goPos(pos - step());
 document.addEventListener("keydown", e => {
-  if (!isOpen() || /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) return;
+  if (!isOpen() || lockStep || /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) return;
   if (e.key === "ArrowRight") goPos(pos + step());
   if (e.key === "ArrowLeft") goPos(pos - step());
 });
@@ -466,7 +478,155 @@ function checkSize() {
 }
 window.addEventListener("resize", checkSize);
 
+// ----- secret lock -----
+// A 4 digit code. It is a toy lock for a diary, so the code is saved on this device as it is.
+function say(text) {
+  $("goMessage").textContent = text;
+  setTimeout(() => { if ($("goMessage").textContent === text) $("goMessage").textContent = ""; }, 4000);
+}
+
+function updateLockUI() {
+  const on = !!state.code;
+  $("navLock").textContent = on ? "Change lock" : "Secret lock";
+  $("cover").classList.toggle("locked", on);
+  $("cover").querySelector(".coverArt p").textContent = on ? "Locked. Tap to type your code." : "Tap to open";
+  $("cover").setAttribute("aria-label", on ? "Unlock the diary" : "Open the diary");
+}
+
+function lockOpen(step) {
+  lockStep = step;
+  lockBuf = "";
+  $("lockModal").classList.remove("hidden");
+  lockRender();
+}
+function lockClose() {
+  lockStep = null;
+  lockBuf = "";
+  $("lockModal").classList.add("hidden");
+}
+function lockRender() {
+  $("lockTitle").textContent = lockStep.title;
+  $("lockSub").textContent = lockStep.sub || "";
+  $("lockMsg").textContent = lockStep.msg || "";
+  const choices = lockStep.choices;
+  $("lockPad").classList.toggle("hidden", !!choices);
+  $("lockDots").classList.toggle("hidden", !!choices);
+  $("lockChoices").classList.toggle("hidden", !choices);
+  $("lockChoices").replaceChildren();
+  if (choices) {
+    choices.forEach(c => {
+      const b = el("button", "", c.label);
+      b.onclick = c.action;
+      $("lockChoices").append(b);
+    });
+  }
+  lockDots();
+}
+function lockDots() {
+  const d = $("lockDots");
+  d.replaceChildren();
+  for (let i = 0; i < 4; i++) d.append(el("span", i < lockBuf.length ? "dot on" : "dot"));
+}
+function lockPress(digit) {
+  if (!lockStep || !lockStep.handler || lockBuf.length >= 4) return;
+  lockBuf += digit;
+  lockDots();
+  if (lockBuf.length === 4) setTimeout(lockSubmit, 150);
+}
+function lockBack() {
+  if (!lockStep || !lockStep.handler) return;
+  lockBuf = lockBuf.slice(0, -1);
+  lockDots();
+}
+function lockSubmit() {
+  if (!lockStep || !lockStep.handler) return;
+  const code = lockBuf;
+  lockBuf = "";
+  const r = lockStep.handler(code);
+  if (r === true || r === undefined) { lockClose(); return; }
+  if (typeof r === "string") {          // wrong: shake and try again
+    $("lockMsg").textContent = r;
+    lockDots();
+    const card = $("lockCard");
+    card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake");
+    return;
+  }
+  lockStep = r;                         // right: go to the next step
+  lockRender();
+}
+
+// build the number pad
+(function () {
+  const pad = $("lockPad");
+  ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"].forEach(k => {
+    if (k === "") { pad.append(el("span")); return; }
+    const b = el("button", "key", k);
+    b.type = "button";
+    b.onclick = () => (k === "⌫" ? lockBack() : lockPress(k));
+    pad.append(b);
+  });
+})();
+$("lockCancel").onclick = lockClose;
+document.addEventListener("keydown", e => {
+  if (!lockStep) return;
+  if (e.key === "Escape") lockClose();
+  else if (/^[0-9]$/.test(e.key)) lockPress(e.key);
+  else if (e.key === "Backspace") lockBack();
+});
+
+// run something only after the right code, or straight away when there is no lock
+function unlockThen(fn) {
+  if (!state.code) { fn(); return; }
+  lockOpen({
+    title: "Secret code",
+    sub: "Type your 4 numbers to open the diary.",
+    handler: c => (c === state.code ? (fn(), true) : "Wrong code. Try again.")
+  });
+}
+
+// make a new code: type it twice
+function makeCodeFlow() {
+  lockOpen({
+    title: "Make a secret code",
+    sub: "Pick 4 numbers. Write them down so you remember. Nobody can get them back for you.",
+    handler: makeCodeFirst
+  });
+}
+function makeCodeFirst(first) {
+  return {
+    title: "Type it again",
+    sub: "Just to be sure.",
+    handler: second => {
+      if (second !== first) {
+        return { title: "Make a secret code", sub: "Pick 4 numbers.", msg: "Those did not match. Start again.", handler: makeCodeFirst };
+      }
+      state.code = first;
+      persist();
+      if (!isOpen()) clearSlots();
+      updateLockUI();
+      say("Your diary has a lock now. Nobody gets in without your code.");
+      return true;
+    }
+  };
+}
+
+$("navLock").onclick = () => {
+  if (!state.code) { makeCodeFlow(); return; }
+  lockOpen({
+    title: "Change the lock",
+    sub: "Type your current code first.",
+    handler: c => c !== state.code ? "Wrong code. Try again." : {
+      title: "What do you want to do?",
+      choices: [
+        { label: "Make a new code", action: () => makeCodeFlow() },
+        { label: "Take the lock off", action: () => { state.code = ""; persist(); updateLockUI(); lockClose(); say("The lock is off."); } }
+      ]
+    }
+  });
+};
+
 // ----- start -----
 document.body.dataset.theme = state.theme || "rainbow";
 $("theme").value = state.theme || "rainbow";
+updateLockUI();
 checkSize();

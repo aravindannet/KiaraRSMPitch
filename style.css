@@ -264,3 +264,42 @@ main { padding: 6px 12px 30px; }
 .single .sideL .inner { padding-right: 24px; }
 .single .fade { animation: fadeIn .4s ease; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* ===== secret lock ===== */
+.padlock { display: none; }
+.cover.locked .clasp { display: none; }
+.cover.locked .padlock {
+  display: block; position: absolute; left: -16px; top: 50%; margin-top: -26px; width: 40px; height: 34px;
+  background: linear-gradient(#ffe27a, #c9a227); border-radius: 6px; box-shadow: 0 2px 5px rgba(0,0,0,.45);
+}
+.cover.locked .padlock::before, .padlock.big::before {
+  content: ""; position: absolute; left: 7px; top: -17px; width: 20px; height: 22px;
+  border: 5px solid #d8d8d8; border-bottom: 0; border-radius: 14px 14px 0 0;
+}
+.cover.locked .padlock::after, .padlock.big::after {
+  content: ""; position: absolute; left: 50%; top: 11px; width: 6px; height: 11px; margin-left: -3px;
+  background: #6b5410; border-radius: 3px;
+}
+.modal {
+  position: fixed; inset: 0; z-index: 100; background: rgba(10, 5, 30, .6);
+  display: flex; align-items: center; justify-content: center; padding: 14px;
+}
+.lockCard {
+  width: min(330px, 94vw); background: var(--paperBg); color: #2b2250; border-radius: 18px;
+  padding: 24px 20px 16px; text-align: center; box-shadow: 0 12px 30px rgba(0,0,0,.5);
+}
+.lockCard h2 { margin: 18px 0 4px; font-size: 1.4rem; }
+.lockSub { margin: 0 0 10px; font-size: .95rem; min-height: 1.2em; }
+.padlock.big { display: block; position: relative; margin: 14px auto 0; width: 48px; height: 40px;
+  background: linear-gradient(#ffe27a, #c9a227); border-radius: 7px; box-shadow: 0 2px 5px rgba(0,0,0,.4); }
+.padlock.big::before { left: 9px; top: -20px; width: 24px; height: 26px; border-width: 6px; }
+.dots { display: flex; gap: 12px; justify-content: center; margin: 6px 0; }
+.dot { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--btn); }
+.dot.on { background: var(--btn); }
+.lockMsg { min-height: 1.3em; margin: 4px 0 8px; font-weight: bold; color: #c62828; font-size: .95rem; }
+.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.key { font-size: 1.4rem; padding: 10px 0; border-radius: 14px; }
+.choices { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+button.plain { background: none; color: #2b2250; text-decoration: underline; }
+.shake { animation: shake .4s; }
+@keyframes shake { 20% { transform: translateX(-10px); } 40% { transform: translateX(10px); } 60% { transform: translateX(-8px); } 80% { transform: translateX(8px); } }
