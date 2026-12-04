@@ -28,7 +28,9 @@ function load() {
   } catch (e) { /* start fresh */ }
   return { pages: [], theme: "rainbow" };
 }
-function persist() { localStorage.setItem("wildDiary", JSON.stringify(state)); }
+function persist() {
+  try { localStorage.setItem("wildDiary", JSON.stringify(state)); } catch (e) { /* storage blocked, keep going */ }
+}
 
 function show(name) {
   for (const k in views) views[k].classList.toggle("hidden", k !== name);
@@ -126,8 +128,16 @@ $("smooth").onclick = () => {
   applyMood("", false);
   $("message").textContent = "Smoothed out. Fresh paper!";
 };
+let deleteArmed = false;
 $("delete").onclick = () => {
-  if (!confirm("Delete this page for good?")) return;
+  if (!deleteArmed) {
+    deleteArmed = true;
+    $("delete").textContent = "Tap again to delete";
+    setTimeout(() => { deleteArmed = false; $("delete").textContent = "Delete page"; }, 3000);
+    return;
+  }
+  deleteArmed = false;
+  $("delete").textContent = "Delete page";
   state.pages.splice(current, 1);
   persist();
   if (state.pages.length === 0) { show("contents"); return; }
@@ -168,9 +178,12 @@ $("goForm").onsubmit = e => {
   e.preventDefault();
   const n = parseInt($("goInput").value, 10);
   if (!n || n < 1 || n > state.pages.length) {
-    alert(state.pages.length ? "Pick a page from 1 to " + state.pages.length : "Your diary has no pages yet. Write one first!");
+    const msg = state.pages.length ? "Pick a page from 1 to " + state.pages.length : "Your diary has no pages yet. Write one first!";
+    $("goMessage").textContent = msg;
+    setTimeout(() => { $("goMessage").textContent = ""; }, 3500);
     return;
   }
+  $("goMessage").textContent = "";
   openPage(n - 1);
   $("goInput").value = "";
 };
