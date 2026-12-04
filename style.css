@@ -55,7 +55,7 @@ main { padding: 6px 12px 30px; }
 .stage.closed { transform: translateX(-25%); }
 .book {
   position: relative; height: var(--bookH);
-  perspective: 2400px;
+  perspective: 2000px;
 }
 .boards {
   position: absolute; inset: -12px; border-radius: 10px;
@@ -238,16 +238,12 @@ main { padding: 6px 12px 30px; }
 .cover:hover .cf, .cover:focus .cf { filter: brightness(1.1); }
 
 /* ===== page flip ===== */
-.leaf {
-  position: absolute; top: 0; bottom: 0; width: 50%;
-  transform-style: preserve-3d; transition: transform .85s ease-in-out; z-index: 6;
-}
-.leaf.fwd { left: 50%; transform-origin: left center; }
-.leaf.fwd.go { transform: rotateY(-180deg); }
-.leaf.back { left: 0; transform-origin: right center; }
-.leaf.back.go { transform: rotateY(180deg); }
-.face { position: absolute !important; inset: 0; width: auto !important; backface-visibility: hidden; transition: none; }
-.leaf.fwd .face.b, .leaf.back .face.b { transform: rotateY(180deg); }
+.strip { position: absolute; top: 0; bottom: 0; transform-style: preserve-3d; }
+.sf, .sb { position: absolute; top: 0; bottom: 0; left: -0.5px; right: -0.5px; overflow: hidden; backface-visibility: hidden; }
+.sb { transform: rotateY(180deg); }
+.sf::after, .sb::after { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,var(--sh, 0)); pointer-events: none; z-index: 30; }
+.pcopy { position: absolute !important; top: 0; bottom: 0; box-shadow: none !important; transition: none !important; opacity: 1 !important; border-radius: 0 !important; }
+.flipShadow { position: absolute; top: 0; bottom: 0; z-index: 5; pointer-events: none; opacity: 0; }
 
 /* ===== pager ===== */
 .pager { display: flex; justify-content: center; align-items: center; gap: 16px; margin: 26px 0 0; }
@@ -255,15 +251,14 @@ main { padding: 6px 12px 30px; }
 /* ===== one page at a time on small screens ===== */
 .single .stage { width: min(460px, 94vw); }
 .single .stage.closed { transform: none; }
+.single .pcopy { background-image: none !important; border-radius: 6px !important; }
 .single #slotL { width: 100%; border-radius: 6px; box-shadow: 0 0 0 0 transparent; background-image: none; }
-.single #slotR, .single .spine, .single .leaf { display: none; }
+.single #slotR, .single .spine { display: none; }
 .single .stage.closed .boards { clip-path: none; }
 .single .stage.closed #slotL { opacity: 0; }
 .single .cover { left: -12px; }
 .single .cf { border-radius: 10px; }
 .single .sideL .inner { padding-right: 24px; }
-.single .fade { animation: fadeIn .4s ease; }
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
 /* ===== secret lock ===== */
 .padlock { display: none; }

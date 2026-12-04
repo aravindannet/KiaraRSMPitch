@@ -389,41 +389,105 @@ function goPos(target) {
   }
   commit();
   if (target === pos) { renderBoth(); updateLabel(); return; }
-  if (single) {
-    pos = target; renderBoth(); updateLabel();
-    slotEl.L.classList.remove("fade"); void slotEl.L.offsetWidth; slotEl.L.classList.add("fade");
-    return;
-  }
-  flip(target);
+  turnPage(target);
 }
 
-function leafFace(cls, side, node) {
-  const f = el("div", "face slot " + side + " " + cls);
-  f.append(node);
-  return f;
+// A page turn that bends like real paper.
+// The turning leaf is cut into thin vertical strips nested inside each other.
+// Each strip is turned a little less than the one before it, so the page curls.
+// Shading on the strips and a shadow on the page underneath finish the look.
+const STRIPS = 9;
+const BEND = 4.2;      // degrees of curl per strip at the middle of the turn
+const TURN_MS = 1050;
+
+function pageCopy(idx, side, offset, W) {
+  const d = el("div", "slot pcopy " + side);
+  d.style.width = W + "px";
+  d.style.left = (-offset) + "px";
+  if (idx !== null && idx !== undefined) d.append(buildItem(idx, true));
+  return d;
 }
 
-function flip(newPos) {
+function turnPage(newPos) {
   busy = true;
   const fwd = newPos > pos;
-  const leaf = el("div", "leaf " + (fwd ? "fwd" : "back"));
-  if (fwd) {
-    leaf.append(leafFace("f", "sideR", buildItem(slotIdx.R, true)), leafFace("b", "sideL", buildItem(newPos, true)));
+  const W = slotEl.L.offsetWidth;          // one page wide
+  const w = W / STRIPS;
+  let hingeLeft, leafX, frontIdx, backIdx, frontSide, backSide, from, to;
+
+  if (single) {
+    hingeLeft = true; leafX = 0; frontSide = ""; backSide = ""; backIdx = null;
+    if (fwd) { frontIdx = slotIdx.L; from = 0; to = 180; renderSlot("L", newPos); }
+    else { frontIdx = newPos; from = 180; to = 0; }
+  } else if (fwd) {
+    hingeLeft = true; leafX = W; frontSide = "sideR"; backSide = "sideL"; from = 0; to = 180;
+    frontIdx = slotIdx.R; backIdx = newPos;
     renderSlot("R", newPos + 1);
   } else {
-    leaf.append(leafFace("f", "sideL", buildItem(slotIdx.L, true)), leafFace("b", "sideR", buildItem(newPos + 1, true)));
+    hingeLeft = false; leafX = W - w; frontSide = "sideL"; backSide = "sideR"; from = 0; to = 180;
+    frontIdx = slotIdx.L; backIdx = newPos + 1;
     renderSlot("L", newPos);
   }
-  book.append(leaf);
-  void leaf.offsetWidth;
-  leaf.classList.add("go");
-  setTimeout(() => {
-    if (fwd) renderSlot("L", newPos); else renderSlot("R", newPos + 1);
-    leaf.remove();
+
+  const shadow = el("div", "flipShadow");
+  book.append(shadow);
+
+  const strips = [];
+  let parent = book;
+  for (let i = 0; i < STRIPS; i++) {
+    const s = el("div", "strip");
+    s.style.width = w + "px";
+    s.style.left = (i === 0 ? leafX : (hingeLeft ? w : -w)) + "px";
+    s.style.transformOrigin = hingeLeft ? "left center" : "right center";
+    if (i === 0) s.style.zIndex = "6";
+    const sf = el("div", "sf"), sb = el("div", "sb");
+    sf.append(pageCopy(frontIdx, frontSide, hingeLeft ? i * w : (STRIPS - 1 - i) * w, W));
+    sb.append(pageCopy(backIdx, backSide, hingeLeft ? (STRIPS - 1 - i) * w : i * w, W));
+    s.append(sf, sb);
+    parent.append(s);
+    parent = s;
+    strips.push(s);
+  }
+
+  const sgn = hingeLeft ? -1 : 1;          // which way the leaf swings
+  const m = to > from ? 1 : -1;            // turning away (1) or landing (-1)
+  const t0 = performance.now();
+
+  function frame(now) {
+    const p = Math.min(1, (now - t0) / TURN_MS);
+    const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+    const th = from + (to - from) * e;
+    const bend = Math.sin(Math.PI * p) * BEND;
+    strips.forEach((s, i) => {
+      s.style.transform = "rotateY(" + (i === 0 ? sgn * th : -sgn * m * bend).toFixed(2) + "deg)";
+      const mag = th - m * i * bend;
+      s.style.setProperty("--sh", (0.4 * Math.abs(Math.sin(mag * Math.PI / 180))).toFixed(3));
+    });
+
+    // the shadow the leaf throws on the page next to its free edge
+    const c = Math.cos(th * Math.PI / 180);
+    const sw = 0.45 * W;
+    let left, toward, visible = 1;
+    if (single) { left = c * W; toward = "right"; if (th >= 90) visible = 0; }
+    else if (hingeLeft) { const edge = W + c * W; toward = c >= 0 ? "right" : "left"; left = c >= 0 ? edge : edge - sw; }
+    else { const edge = W - c * W; toward = c >= 0 ? "left" : "right"; left = c >= 0 ? edge - sw : edge; }
+    shadow.style.left = left + "px";
+    shadow.style.width = sw + "px";
+    shadow.style.opacity = (0.8 * Math.sin(th * Math.PI / 180) * visible).toFixed(3);
+    shadow.style.background = "linear-gradient(to " + toward + ", rgba(0,0,0,.34), rgba(0,0,0,0))";
+
+    if (p < 1) { requestAnimationFrame(frame); return; }
+    if (single) {
+      if (!fwd) renderSlot("L", newPos);
+    } else if (fwd) renderSlot("L", newPos);
+    else renderSlot("R", newPos + 1);
+    strips[0].remove();
+    shadow.remove();
     pos = newPos;
     busy = false;
     updateLabel();
-  }, 880);
+  }
+  requestAnimationFrame(frame);
 }
 
 $("next").onclick = () => goPos(pos + step());
