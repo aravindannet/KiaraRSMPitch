@@ -392,20 +392,15 @@ function goPos(target) {
   turnPage(target);
 }
 
-// A page turn that bends like real paper.
-// The turning leaf is cut into thin vertical strips nested inside each other.
-// Each strip is turned a little less than the one before it, so the page curls.
-// Shading on the strips and a shadow on the page underneath finish the look.
-const STRIPS = 14;
-const BEND = 4.2;      // degrees of curl per strip at the middle of the turn
+// A page turn. The leaf is one solid sheet that swings on the spine in 3D,
+// so there are no seams or lines on it. Moving light and a shadow under the
+// page make it look like paper.
 const TURN_MS = 1050;
 
-const SEAM = 2;   // each strip reaches this many px under its neighbour, so no gap shows between them
-
-function pageCopy(idx, side, offset, W, extra) {
+function pageCopy(idx, side, W) {
   const d = el("div", "slot pcopy " + side);
   d.style.width = W + "px";
-  d.style.left = (-offset + extra) + "px";
+  d.style.left = "0";
   if (idx !== null && idx !== undefined) d.append(buildItem(idx, true));
   return d;
 }
@@ -414,7 +409,6 @@ function turnPage(newPos) {
   busy = true;
   const fwd = newPos > pos;
   const W = slotEl.L.offsetWidth;          // one page wide
-  const w = W / STRIPS;
   let hingeLeft, leafX, frontIdx, backIdx, frontSide, backSide, from, to;
 
   if (single) {
@@ -426,7 +420,7 @@ function turnPage(newPos) {
     frontIdx = slotIdx.R; backIdx = newPos;
     renderSlot("R", newPos + 1);
   } else {
-    hingeLeft = false; leafX = W - w; frontSide = "sideL"; backSide = "sideR"; from = 0; to = 180;
+    hingeLeft = false; leafX = 0; frontSide = "sideL"; backSide = "sideR"; from = 0; to = 180;
     frontIdx = slotIdx.L; backIdx = newPos + 1;
     renderSlot("L", newPos);
   }
@@ -434,47 +428,28 @@ function turnPage(newPos) {
   const shadow = el("div", "flipShadow");
   book.append(shadow);
 
-  const strips = [];
-  let parent = book;
-  for (let i = 0; i < STRIPS; i++) {
-    const s = el("div", "strip");
-    s.style.width = w + "px";
-    s.style.left = (i === 0 ? leafX : (hingeLeft ? w : -w)) + "px";
-    s.style.transformOrigin = hingeLeft ? "left center" : "right center";
-    if (i === 0) s.style.zIndex = "6";
-    const sf = el("div", "sf"), sb = el("div", "sb");
-    // the overlap goes on the side away from the hinge
-    const extra = hingeLeft ? 0 : SEAM;
-    sf.style.left = hingeLeft ? "0" : (-SEAM) + "px";
-    sf.style.right = hingeLeft ? (-SEAM) + "px" : "0";
-    sb.style.left = sf.style.left; sb.style.right = sf.style.right;
-    sf.append(pageCopy(frontIdx, frontSide, hingeLeft ? i * w : (STRIPS - 1 - i) * w, W, extra));
-    sb.append(pageCopy(backIdx, backSide, hingeLeft ? (STRIPS - 1 - i) * w : i * w, W, extra));
-    s.append(sf, sb);
-    parent.append(s);
-    parent = s;
-    strips.push(s);
-  }
+  const leaf = el("div", hingeLeft ? "leaf" : "leaf rev");
+  leaf.style.left = leafX + "px";
+  leaf.style.width = W + "px";
+  const sf = el("div", "sf"), sb = el("div", "sb");
+  sf.append(pageCopy(frontIdx, frontSide, W));
+  sb.append(pageCopy(backIdx, backSide, W));
+  leaf.append(sf, sb);
+  book.append(leaf);
 
   const sgn = hingeLeft ? -1 : 1;          // which way the leaf swings
-  const m = to > from ? 1 : -1;            // turning away (1) or landing (-1)
   const t0 = performance.now();
 
   function frame(now) {
     const p = Math.min(1, (now - t0) / TURN_MS);
     const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
     const th = from + (to - from) * e;
-    const bend = Math.sin(Math.PI * p) * BEND;
-    // shade at the fold lines between strips, so the dark and light blend smoothly
-    const shadeAt = k => 0.4 * Math.abs(Math.sin((th - m * Math.max(0, k - 0.5) * bend) * Math.PI / 180));
-    strips.forEach((s, i) => {
-      s.style.transform = "rotateY(" + (i === 0 ? sgn * th : -sgn * m * bend).toFixed(2) + "deg)";
-      const near = shadeAt(i).toFixed(3), far = shadeAt(i + 1).toFixed(3);   // hinge side, free side
-      s.style.setProperty("--fa", hingeLeft ? near : far);
-      s.style.setProperty("--fb", hingeLeft ? far : near);
-      s.style.setProperty("--ba", hingeLeft ? far : near);
-      s.style.setProperty("--bb", hingeLeft ? near : far);
-    });
+    const s = Math.sin(th * Math.PI / 180);
+    leaf.style.transform = "rotateY(" + (sgn * th).toFixed(2) + "deg)";
+    // light: the free edge gets darker as the page turns, with a bright band that slides across
+    leaf.style.setProperty("--da", (0.42 * s).toFixed(3));
+    leaf.style.setProperty("--hh", (0.38 * s).toFixed(3));
+    leaf.style.setProperty("--hl", (25 + 55 * (th / 180)).toFixed(1) + "%");
 
     // the shadow the leaf throws on the page next to its free edge
     const c = Math.cos(th * Math.PI / 180);
@@ -485,7 +460,7 @@ function turnPage(newPos) {
     else { const edge = W - c * W; toward = c >= 0 ? "left" : "right"; left = c >= 0 ? edge - sw : edge; }
     shadow.style.left = left + "px";
     shadow.style.width = sw + "px";
-    shadow.style.opacity = (0.8 * Math.sin(th * Math.PI / 180) * visible).toFixed(3);
+    shadow.style.opacity = (0.8 * s * visible).toFixed(3);
     shadow.style.background = "linear-gradient(to " + toward + ", rgba(0,0,0,.34), rgba(0,0,0,0))";
 
     if (p < 1) { requestAnimationFrame(frame); return; }
@@ -493,7 +468,7 @@ function turnPage(newPos) {
       if (!fwd) renderSlot("L", newPos);
     } else if (fwd) renderSlot("L", newPos);
     else renderSlot("R", newPos + 1);
-    strips[0].remove();
+    leaf.remove();
     shadow.remove();
     pos = newPos;
     busy = false;

@@ -238,12 +238,18 @@ main { padding: 6px 12px 30px; }
 .cover:hover .cf, .cover:focus .cf { filter: brightness(1.1); }
 
 /* ===== page flip ===== */
-.strip { position: absolute; top: 0; bottom: 0; transform-style: preserve-3d; }
-.sf, .sb { position: absolute; top: 0; bottom: 0; overflow: hidden; backface-visibility: hidden; }
+.leaf { position: absolute; top: 0; bottom: 0; z-index: 6; transform-style: preserve-3d; transform-origin: left center; will-change: transform; }
+.leaf.rev { transform-origin: right center; }
+.sf, .sb { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; }
 .sb { transform: rotateY(180deg); }
-.sf::after, .sb::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 30; }
-.sf::after { background: linear-gradient(to right, rgba(0,0,0,var(--fa, 0)), rgba(0,0,0,var(--fb, 0))); }
-.sb::after { background: linear-gradient(to right, rgba(0,0,0,var(--ba, 0)), rgba(0,0,0,var(--bb, 0))); }
+/* light on the page: written with the spine side on the left, flipped where the spine is on the right */
+.sf::after, .sb::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 30;
+  background:
+    linear-gradient(to right, rgba(255,255,255,0) calc(var(--hl, 50%) - 14%), rgba(255,255,255,var(--hh, 0)) var(--hl, 50%), rgba(255,255,255,0) calc(var(--hl, 50%) + 14%)),
+    linear-gradient(to right, rgba(0,0,0,0) 0%, rgba(0,0,0,var(--da, 0)) 100%);
+}
+.leaf.rev .sf::after, .leaf:not(.rev) .sb::after { transform: scaleX(-1); }
 .pcopy { position: absolute !important; top: 0; bottom: 0; box-shadow: none !important; transition: none !important; opacity: 1 !important; border-radius: 0 !important; }
 .flipShadow { position: absolute; top: 0; bottom: 0; z-index: 5; pointer-events: none; opacity: 0; }
 
