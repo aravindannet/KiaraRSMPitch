@@ -8,7 +8,6 @@
 </head>
 <body>
 <header>
-  <h1>My Wild Diary</h1>
   <nav>
     <button id="navContents">Contents</button>
     <button id="navWindows">Windows</button>
@@ -22,53 +21,39 @@
       <option value="jungle">Jungle</option>
       <option value="spooky">Spooky</option>
     </select>
+    <button id="closeBook" class="hidden">Close book</button>
   </nav>
   <p id="goMessage" class="message"></p>
 </header>
 
 <main>
-  <!-- Contents -->
-  <section id="viewContents" class="view">
-    <h2>Contents</h2>
-    <p class="hint">Pick a topic and i will give you something to write.</p>
-    <div id="topics" class="topics"></div>
-    <button id="newBlank" class="big">Write anything</button>
-  </section>
+  <div id="stage" class="stage closed">
+    <div id="book" class="book">
+      <div class="boards"></div>
+      <div id="slotL" class="slot sideL"></div>
+      <div id="slotR" class="slot sideR"></div>
+      <div class="spine"></div>
 
-  <!-- A page -->
-  <section id="viewPage" class="view hidden">
-    <div class="pageBar">
-      <button id="prev">&larr; Back</button>
-      <strong id="pageLabel">Page 1</strong>
-      <button id="next">Next &rarr;</button>
-    </div>
-    <p id="prompt" class="prompt"></p>
-    <div id="paperWrap">
-      <div id="paper" class="paper">
-        <span id="heart" class="heart hidden">&#10084;</span>
-        <textarea id="text" placeholder="Write here..."></textarea>
+      <div id="cover" class="cover" role="button" tabindex="0" aria-label="Open the diary">
+        <div class="cf">
+          <div class="coverArt">
+            <div class="coverStar">&#9733;</div>
+            <h1>My Wild<br>Diary</h1>
+            <div class="coverHeart">&#10084;</div>
+            <p>Tap to open</p>
+          </div>
+          <div class="clasp"></div>
+        </div>
+        <div class="cb"></div>
       </div>
     </div>
-    <p id="message" class="message"></p>
-    <div class="actions">
-      <button id="save" class="big">Save page</button>
-      <button id="smooth" class="hidden">Smooth the paper out</button>
-      <label class="check"><input type="checkbox" id="forReader"> Someone should read this</label>
-      <button id="delete" class="danger">Delete page</button>
-    </div>
-  </section>
+  </div>
 
-  <!-- Windows -->
-  <section id="viewWindows" class="view hidden">
-    <h2>Windows</h2>
-    <p class="hint">Pages you want someone to read. Open a window to see the page.</p>
-    <div id="shelf" class="shelf"></div>
-    <div id="windowReader" class="windowReader hidden">
-      <button id="closeWindow">Close window</button>
-      <h3 id="windowTitle"></h3>
-      <p id="windowText"></p>
-    </div>
-  </section>
+  <div id="pager" class="pager hidden">
+    <button id="prev">&larr; Back</button>
+    <strong id="pageLabel"></strong>
+    <button id="next">Next &rarr;</button>
+  </div>
 </main>
 <script src="app.js"></script>
 </body>

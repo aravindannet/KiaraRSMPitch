@@ -1,5 +1,8 @@
-// My Wild Diary
-// All entries live in localStorage so they stay after you close the page.
+// My Wild Diary (book version)
+// Items in the book, in order:
+//   0 = Contents, 1 = Windows, 2.. = your pages, then one fresh page at the end.
+// A big screen shows two items at once (a spread). A small screen shows one.
+// Entries live in localStorage so they stay after you close the page.
 
 const HARSH = ["hate", "hated", "ugly", "stupid", "dumb", "worst", "awful", "terrible", "horrible",
   "yuck", "gross", "mean", "boring", "annoying", "idiot", "shut up", "sucks", "angry", "mad at"];
@@ -16,10 +19,15 @@ const TOPICS = [
 ];
 
 const $ = id => document.getElementById(id);
-const views = { contents: $("viewContents"), page: $("viewPage"), windows: $("viewWindows") };
+const stage = $("stage"), book = $("book");
+const slotEl = { L: $("slotL"), R: $("slotR") };
+const slotIdx = { L: -1, R: -1 };
 
 let state = load();
-let current = 0;
+let single = false;
+let pos = 0;          // first item on show
+let busy = false;     // true while a page is flipping
+let openWin = -1;     // which window is open on the Windows page
 
 function load() {
   try {
@@ -32,9 +40,10 @@ function persist() {
   try { localStorage.setItem("wildDiary", JSON.stringify(state)); } catch (e) { /* storage blocked, keep going */ }
 }
 
-function show(name) {
-  for (const k in views) views[k].classList.toggle("hidden", k !== name);
-}
+const total = () => state.pages.length + 3;
+const step = () => (single ? 1 : 2);
+const isOpen = () => !stage.classList.contains("closed");
+const posFor = idx => (single ? idx : idx - (idx % 2));
 
 // ----- words check -----
 function hasWord(text, list) {
@@ -47,155 +56,344 @@ function moodOf(text) {
   return "";
 }
 
-// ----- contents -----
-function drawTopics() {
-  $("topics").innerHTML = "";
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+// ----- building the items -----
+function buildItem(idx, ro) {
+  const n = state.pages.length;
+  if (idx === 0) return buildContents(ro);
+  if (idx === 1) return buildWindows(ro);
+  if (idx >= 2 && idx < 2 + n) return buildPage(idx, ro);
+  if (idx === 2 + n) return buildFresh(ro);
+  return el("div", "inner blankPage");
+}
+
+function buildContents(ro) {
+  const w = el("div", "inner");
+  w.append(el("h2", "", "Contents"));
+  w.append(el("p", "hint", "Pick a topic and i will give you something to write."));
+  const grid = el("div", "topics");
   TOPICS.forEach(t => {
-    const b = document.createElement("button");
-    b.className = "topic";
-    b.innerHTML = '<span class="icon"></span><span class="n"></span>';
-    b.querySelector(".icon").textContent = t.icon;
-    b.querySelector(".n").textContent = t.name;
-    b.onclick = () => newPage(t.name, t.prompt);
-    $("topics").appendChild(b);
+    const b = el("button", "topic");
+    b.append(el("span", "icon", t.icon), el("span", "", t.name));
+    if (!ro) b.onclick = () => newPage(t.name, t.prompt);
+    grid.append(b);
   });
+  w.append(grid);
+  if (!ro) {
+    const any = el("button", "", "Write anything");
+    any.onclick = () => newPage("", "");
+    w.append(any);
+  }
+  return w;
 }
 
-function newPage(topic, prompt) {
-  state.pages.push({ text: "", topic: topic || "", prompt: prompt || "", mood: "", forReader: false });
-  persist();
-  openPage(state.pages.length - 1);
+function buildFresh(ro) {
+  const w = el("div", "inner");
+  w.append(el("h2", "", "A fresh page"));
+  w.append(el("p", "hint", "Empty and waiting for you."));
+  if (!ro) {
+    const any = el("button", "", "Write anything");
+    any.onclick = () => newPage("", "");
+    w.append(any);
+    w.append(el("p", "hint", "Or open the Contents for ideas."));
+  }
+  return w;
 }
 
-// ----- page view -----
-function openPage(i) {
-  if (i < 0 || i >= state.pages.length) return;
-  current = i;
-  const p = state.pages[i];
-  $("pageLabel").textContent = "Page " + (i + 1) + " of " + state.pages.length;
-  $("prompt").textContent = p.prompt ? (p.topic + ": " + p.prompt) : "Write anything you want.";
-  $("text").value = p.text;
-  $("forReader").checked = !!p.forReader;
-  $("message").textContent = "";
-  applyMood(p.mood, false);
-  show("page");
+function buildWindows(ro) {
+  const w = el("div", "inner");
+  w.append(el("h2", "", "Windows"));
+  w.append(el("p", "hint", "Pages you want someone to read. Open a window to see the page."));
+  const p = state.pages[openWin];
+  if (!ro && p) {
+    const r = el("div", "windowReader");
+    const close = el("button", "", "Close window");
+    close.onclick = () => { openWin = -1; renderSlotOf(1); };
+    r.append(close, el("h3", "", "Page " + (openWin + 1) + (p.topic ? " - " + p.topic : "")), el("p", "", p.text || "(empty page)"));
+    w.append(r);
+    return w;
+  }
+  const shelf = el("div", "shelf");
+  let count = 0;
+  state.pages.forEach((pg, i) => {
+    if (!pg.forReader) return;
+    count++;
+    const win = el("div", "win");
+    win.append(el("span", "", "Page " + (i + 1)));
+    if (!ro) win.onclick = () => { openWin = i; renderSlotOf(1); };
+    shelf.append(win);
+  });
+  if (count) w.append(shelf);
+  else w.append(el("p", "hint", "No windows yet. Tick \"Someone should read this\" on a page."));
+  return w;
 }
 
-function applyMood(mood, animate) {
-  const paper = $("paper");
+function buildPage(idx, ro) {
+  const p = state.pages[idx - 2];
+  const w = el("div", "inner");
+  w.append(el("div", "pnum", "Page " + (idx - 1)));
+  w.append(el("div", "prompt", p.prompt ? p.topic + ": " + p.prompt : "Write anything you want."));
+
+  const wrap = el("div", "paperWrap");
+  const paper = el("div", "paper");
+  const heart = el("span", "heart hidden", "❤");
+  paper.append(heart);
+  let ta;
+  if (ro) {
+    ta = el("div", "ro", p.text);
+    heart.classList.add("still");
+  } else {
+    ta = el("textarea");
+    ta.placeholder = "Write here...";
+    ta.value = p.text;
+    ta.oninput = () => { p.text = ta.value; persist(); };
+  }
+  paper.append(ta);
+  wrap.append(paper);
+  w.append(wrap);
+  const msg = el("div", "pmsg");
+  w.append(msg);
+
+  if (!ro) {
+    const actions = el("div", "actions");
+    const save = el("button", "", "Save page");
+    const smooth = el("button", "smooth hidden", "Smooth it out");
+    const label = el("label", "check");
+    const cb = el("input"); cb.type = "checkbox"; cb.className = "forReader"; cb.checked = !!p.forReader;
+    label.append(cb, document.createTextNode(" Someone should read this"));
+    const del = el("button", "danger", "Delete page");
+    actions.append(save, smooth, label, del);
+    w.append(actions);
+
+    save.onclick = () => {
+      p.text = ta.value;
+      p.mood = moodOf(p.text);
+      p.checked = p.text;
+      persist();
+      if (!p.mood) msg.textContent = "Saved!";
+      applyMood(w, p.mood, true);
+    };
+    smooth.onclick = () => {
+      p.mood = "";
+      p.checked = p.text;
+      persist();
+      applyMood(w, "", false);
+      msg.textContent = "Smoothed out. Fresh paper!";
+    };
+    cb.onchange = () => { p.forReader = cb.checked; persist(); };
+    let armed = false;
+    del.onclick = () => {
+      if (!armed) {
+        armed = true; del.textContent = "Tap again to delete";
+        setTimeout(() => { armed = false; del.textContent = "Delete page"; }, 3000);
+        return;
+      }
+      state.pages.splice(idx - 2, 1);
+      openWin = -1;
+      persist();
+      pos = Math.min(pos, Math.max(0, posFor(total() - 1)));
+      renderBoth();
+      updateLabel();
+    };
+  }
+  w.append(el("div", "footnum", String(idx - 1)));
+  applyMood(w, p.mood, false);
+  return w;
+}
+
+function applyMood(w, mood, animate) {
+  const paper = w.querySelector(".paper");
+  const heart = w.querySelector(".heart");
+  const smooth = w.querySelector(".smooth");
+  const msg = w.querySelector(".pmsg");
   paper.classList.remove("crumpling", "crumpled");
-  $("heart").classList.add("hidden");
-  $("smooth").classList.add("hidden");
+  heart.classList.add("hidden");
+  if (smooth) smooth.classList.add("hidden");
   if (mood === "love") {
-    // restart the pop animation
-    $("heart").classList.remove("hidden");
-    $("heart").style.animation = "none";
-    void $("heart").offsetWidth;
-    $("heart").style.animation = "";
-    if (animate) $("message").textContent = "You love this one! A heart for your page.";
+    heart.classList.remove("hidden");
+    heart.style.animation = "none"; void heart.offsetWidth; heart.style.animation = "";
+    if (animate) msg.textContent = "You love this one! A heart for your page.";
   } else if (mood === "harsh") {
+    const finish = () => {
+      paper.classList.remove("crumpling");
+      paper.classList.add("crumpled");
+      if (smooth) smooth.classList.remove("hidden");
+    };
     if (animate) {
       paper.classList.add("crumpling");
-      $("message").textContent = "Ouch. That one got crumpled up.";
-      setTimeout(() => {
-        paper.classList.remove("crumpling");
-        paper.classList.add("crumpled");
-        $("smooth").classList.remove("hidden");
-      }, 900);
+      msg.textContent = "Ouch. That one got crumpled up.";
+      setTimeout(finish, 900);
     } else {
-      paper.classList.add("crumpled");
-      $("smooth").classList.remove("hidden");
-      $("message").textContent = "This page is crumpled up.";
+      finish();
+      if (msg) msg.textContent = "This page is crumpled up.";
     }
   }
 }
 
-function savePage() {
-  const p = state.pages[current];
-  p.text = $("text").value;
-  p.forReader = $("forReader").checked;
-  p.mood = moodOf(p.text);
-  persist();
-  if (!p.mood) $("message").textContent = "Saved!";
-  applyMood(p.mood, true);
+// ----- slots -----
+function renderSlot(key, idx) {
+  slotIdx[key] = idx;
+  slotEl[key].replaceChildren(buildItem(idx, false));
+}
+function renderSlotOf(idx) {
+  const key = slotIdx.L === idx ? "L" : slotIdx.R === idx ? "R" : null;
+  if (key) renderSlot(key, idx);
+}
+function renderBoth() {
+  renderSlot("L", pos);
+  if (single) { slotIdx.R = -1; slotEl.R.replaceChildren(); }
+  else renderSlot("R", pos + 1);
 }
 
-$("save").onclick = savePage;
-$("smooth").onclick = () => {
-  const p = state.pages[current];
-  p.mood = "";
+// save what is typed on the pages in view
+function commit() {
+  ["L", "R"].forEach(k => {
+    const i = slotIdx[k];
+    if (i < 2 || i >= 2 + state.pages.length) return;
+    const p = state.pages[i - 2];
+    const ta = slotEl[k].querySelector("textarea");
+    if (!ta) return;
+    p.text = ta.value;
+    if (p.text !== p.checked) { p.mood = moodOf(p.text); p.checked = p.text; }
+  });
   persist();
-  applyMood("", false);
-  $("message").textContent = "Smoothed out. Fresh paper!";
+}
+
+function updateLabel() {
+  let t;
+  if (single) {
+    t = pos === 0 ? "Contents" : pos === 1 ? "Windows" : pos === 2 + state.pages.length ? "Fresh page" : "Page " + (pos - 1);
+  } else if (pos === 0) {
+    t = "Contents and Windows";
+  } else {
+    const nums = [pos - 1, pos].filter(n => n >= 1 && n <= state.pages.length);
+    t = nums.length ? "Page" + (nums.length > 1 ? "s " : " ") + nums.join(" and ") : "Fresh page";
+  }
+  $("pageLabel").textContent = t;
+  $("prev").style.visibility = pos > 0 ? "visible" : "hidden";
+  $("next").style.visibility = pos + step() < total() ? "visible" : "hidden";
+}
+
+// ----- opening, closing, flipping -----
+function openBook() {
+  stage.classList.remove("closed");
+  $("closeBook").classList.remove("hidden");
+  $("pager").classList.remove("hidden");
+  busy = true;
+  setTimeout(() => { busy = false; }, 1000);
+}
+$("cover").onclick = () => { renderBoth(); updateLabel(); openBook(); };
+$("cover").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("cover").click(); } };
+$("closeBook").onclick = () => {
+  if (busy) return;
+  commit();
+  stage.classList.add("closed");
+  $("closeBook").classList.add("hidden");
+  $("pager").classList.add("hidden");
 };
-let deleteArmed = false;
-$("delete").onclick = () => {
-  if (!deleteArmed) {
-    deleteArmed = true;
-    $("delete").textContent = "Tap again to delete";
-    setTimeout(() => { deleteArmed = false; $("delete").textContent = "Delete page"; }, 3000);
+
+function goPos(target) {
+  if (busy) return;
+  target = Math.max(0, Math.min(target, posFor(total() - 1)));
+  if (!isOpen()) { pos = target; renderBoth(); updateLabel(); openBook(); return; }
+  commit();
+  if (target === pos) { renderBoth(); updateLabel(); return; }
+  if (single) {
+    pos = target; renderBoth(); updateLabel();
+    slotEl.L.classList.remove("fade"); void slotEl.L.offsetWidth; slotEl.L.classList.add("fade");
     return;
   }
-  deleteArmed = false;
-  $("delete").textContent = "Delete page";
-  state.pages.splice(current, 1);
-  persist();
-  if (state.pages.length === 0) { show("contents"); return; }
-  openPage(Math.min(current, state.pages.length - 1));
-};
-$("prev").onclick = () => openPage(current - 1);
-$("next").onclick = () => openPage(current + 1);
-
-// ----- windows -----
-function drawWindows() {
-  const shelf = $("shelf");
-  shelf.innerHTML = "";
-  $("windowReader").classList.add("hidden");
-  let count = 0;
-  state.pages.forEach((p, i) => {
-    if (!p.forReader) return;
-    count++;
-    const w = document.createElement("div");
-    w.className = "win";
-    w.innerHTML = "<span></span>";
-    w.firstChild.textContent = "Page " + (i + 1);
-    w.onclick = () => {
-      $("windowTitle").textContent = "Page " + (i + 1) + (p.topic ? " - " + p.topic : "");
-      $("windowText").textContent = p.text || "(empty page)";
-      $("windowReader").classList.remove("hidden");
-    };
-    shelf.appendChild(w);
-  });
-  if (!count) shelf.textContent = "No windows yet. Tick \"Someone should read this\" on a page.";
+  flip(target);
 }
-$("navWindows").onclick = () => { drawWindows(); show("windows"); };
-$("closeWindow").onclick = () => $("windowReader").classList.add("hidden");
 
-// ----- nav -----
-$("navContents").onclick = () => show("contents");
-$("newBlank").onclick = () => newPage("", "");
+function leafFace(cls, side, node) {
+  const f = el("div", "face slot " + side + " " + cls);
+  f.append(node);
+  return f;
+}
+
+function flip(newPos) {
+  busy = true;
+  const fwd = newPos > pos;
+  const leaf = el("div", "leaf " + (fwd ? "fwd" : "back"));
+  if (fwd) {
+    leaf.append(leafFace("f", "sideR", buildItem(slotIdx.R, true)), leafFace("b", "sideL", buildItem(newPos, true)));
+    renderSlot("R", newPos + 1);
+  } else {
+    leaf.append(leafFace("f", "sideL", buildItem(slotIdx.L, true)), leafFace("b", "sideR", buildItem(newPos + 1, true)));
+    renderSlot("L", newPos);
+  }
+  book.append(leaf);
+  void leaf.offsetWidth;
+  leaf.classList.add("go");
+  setTimeout(() => {
+    if (fwd) renderSlot("L", newPos); else renderSlot("R", newPos + 1);
+    leaf.remove();
+    pos = newPos;
+    busy = false;
+    updateLabel();
+  }, 880);
+}
+
+$("next").onclick = () => goPos(pos + step());
+$("prev").onclick = () => goPos(pos - step());
+document.addEventListener("keydown", e => {
+  if (!isOpen() || /^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) return;
+  if (e.key === "ArrowRight") goPos(pos + step());
+  if (e.key === "ArrowLeft") goPos(pos - step());
+});
+
+function newPage(topic, prompt) {
+  if (busy) return;
+  commit();
+  state.pages.push({ text: "", topic: topic || "", prompt: prompt || "", mood: "", checked: "", forReader: false });
+  persist();
+  const idx = state.pages.length + 1;
+  goPos(posFor(idx));
+}
+
+// ----- top buttons -----
+$("navContents").onclick = () => goPos(0);
+$("navWindows").onclick = () => { openWin = -1; goPos(single ? 1 : 0); if (isOpen() && pos === (single ? 1 : 0)) renderBoth(); };
 $("goForm").onsubmit = e => {
   e.preventDefault();
   const n = parseInt($("goInput").value, 10);
   if (!n || n < 1 || n > state.pages.length) {
-    const msg = state.pages.length ? "Pick a page from 1 to " + state.pages.length : "Your diary has no pages yet. Write one first!";
-    $("goMessage").textContent = msg;
+    $("goMessage").textContent = state.pages.length
+      ? "Pick a page from 1 to " + state.pages.length
+      : "Your diary has no pages yet. Write one first!";
     setTimeout(() => { $("goMessage").textContent = ""; }, 3500);
     return;
   }
   $("goMessage").textContent = "";
-  openPage(n - 1);
   $("goInput").value = "";
+  goPos(posFor(n + 1));
 };
-
 $("theme").onchange = () => {
   state.theme = $("theme").value;
   document.body.dataset.theme = state.theme;
   persist();
 };
 
+// ----- small or big screen -----
+function checkSize() {
+  const s = window.innerWidth < 760;
+  if (s === single && slotIdx.L !== -1) return;
+  single = s;
+  document.body.classList.toggle("single", single);
+  pos = posFor(pos);
+  renderBoth();
+  updateLabel();
+}
+window.addEventListener("resize", checkSize);
+
 // ----- start -----
 document.body.dataset.theme = state.theme || "rainbow";
 $("theme").value = state.theme || "rainbow";
-drawTopics();
-show("contents");
+checkSize();
