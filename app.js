@@ -136,6 +136,72 @@ function buildWindows(ro) {
   return w;
 }
 
+// ----- mood stickers -----
+const STICKERS = [
+  { e: "😀", name: "Happy" }, { e: "😍", name: "Love" }, { e: "😎", name: "Cool" },
+  { e: "🤪", name: "Silly" }, { e: "😴", name: "Sleepy" }, { e: "😢", name: "Sad" },
+  { e: "😡", name: "Angry" }, { e: "😱", name: "Scared" }, { e: "🥳", name: "Party" },
+  { e: "⭐", name: "Star" }, { e: "🌈", name: "Rainbow" }, { e: "🍕", name: "Pizza" }
+];
+const MAX_STICKERS = 30;
+
+// Draws the stickers on a page. On a live page you can drag them and tap one to remove it.
+function drawStickers(layer, paper, p, ro, state_) {
+  layer.replaceChildren();
+  (p.stickers || []).forEach((st, i) => {
+    const s = el("div", "sticker", st.e);
+    s.style.left = (st.x * 100).toFixed(2) + "%";
+    s.style.top = (st.y * 100).toFixed(2) + "%";
+    s.style.setProperty("--r", (st.r || 0) + "deg");
+    if (state_ && state_.fresh === i) s.classList.add("fresh");
+    if (!ro) {
+      if (state_.sel === i) {
+        s.classList.add("sel");
+        const x = el("button", "stickerX", "✕");
+        x.setAttribute("aria-label", "Remove sticker");
+        x.onpointerdown = ev => ev.stopPropagation();
+        x.onclick = ev => {
+          ev.stopPropagation();
+          p.stickers.splice(i, 1);
+          state_.sel = -1; state_.fresh = -1;
+          persist();
+          drawStickers(layer, paper, p, ro, state_);
+        };
+        s.append(x);
+      }
+      s.onpointerdown = ev => {
+        if (ev.button > 0) return;
+        ev.preventDefault();
+        s.setPointerCapture(ev.pointerId);
+        const keepSel = state_.sel === i;
+        state_.sel = i; state_.fresh = -1;
+        if (!keepSel) drawStickers(layer, paper, p, ro, state_);
+        const cur = layer.children[i];
+        cur.setPointerCapture(ev.pointerId);
+        const move = e2 => {
+          const r = paper.getBoundingClientRect();
+          // keep the whole sticker on the paper (it is about 58px wide)
+          const mx = Math.min(0.5, 32 / r.width), my = Math.min(0.5, 32 / r.height);
+          st.x = Math.max(mx, Math.min(1 - mx, (e2.clientX - r.left) / r.width));
+          st.y = Math.max(my, Math.min(1 - my, (e2.clientY - r.top) / r.height));
+          cur.style.left = (st.x * 100).toFixed(2) + "%";
+          cur.style.top = (st.y * 100).toFixed(2) + "%";
+        };
+        const up = () => {
+          cur.removeEventListener("pointermove", move);
+          cur.removeEventListener("pointerup", up);
+          cur.removeEventListener("pointercancel", up);
+          persist();
+        };
+        cur.addEventListener("pointermove", move);
+        cur.addEventListener("pointerup", up);
+        cur.addEventListener("pointercancel", up);
+      };
+    }
+    layer.append(s);
+  });
+}
+
 function buildPage(idx, ro) {
   const p = state.pages[idx - 2];
   const w = el("div", "inner");
@@ -158,8 +224,34 @@ function buildPage(idx, ro) {
     ta.oninput = () => { p.text = ta.value; persist(); };
   }
   paper.append(ta);
+  const layer = el("div", "stickerLayer");
+  paper.append(layer);
+  const stickerState = { sel: -1, fresh: -1 };
+  drawStickers(layer, paper, p, ro, ro ? null : stickerState);
+  if (!ro) ta.onfocus = () => { if (stickerState.sel !== -1) { stickerState.sel = -1; drawStickers(layer, paper, p, ro, stickerState); } };
   wrap.append(paper);
   w.append(wrap);
+  let tray = null;
+  if (!ro) {
+    tray = el("div", "tray hidden");
+    STICKERS.forEach(s => {
+      const b = el("button", "", s.e);
+      b.type = "button";
+      b.title = s.name;
+      b.setAttribute("aria-label", "Add a " + s.name + " sticker");
+      b.onclick = () => {
+        p.stickers = p.stickers || [];
+        if (p.stickers.length >= MAX_STICKERS) { msg.textContent = "That page is full of stickers!"; return; }
+        p.stickers.push({ e: s.e, x: 0.2 + Math.random() * 0.6, y: 0.15 + Math.random() * 0.6, r: Math.round(Math.random() * 30 - 15) });
+        stickerState.sel = p.stickers.length - 1;
+        stickerState.fresh = stickerState.sel;
+        persist();
+        drawStickers(layer, paper, p, ro, stickerState);
+      };
+      tray.append(b);
+    });
+    w.append(tray);
+  }
   const msg = el("div", "pmsg");
   w.append(msg);
 
@@ -171,7 +263,12 @@ function buildPage(idx, ro) {
     const cb = el("input"); cb.type = "checkbox"; cb.className = "forReader"; cb.checked = !!p.forReader;
     label.append(cb, document.createTextNode(" Someone should read this"));
     const del = el("button", "danger", "Delete page");
-    actions.append(save, smooth, label, del);
+    const stBtn = el("button", "", "Stickers");
+    stBtn.onclick = () => {
+      tray.classList.toggle("hidden");
+      stBtn.textContent = tray.classList.contains("hidden") ? "Stickers" : "Done";
+    };
+    actions.append(save, smooth, stBtn, label, del);
     w.append(actions);
 
     save.onclick = () => {
